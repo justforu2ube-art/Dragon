@@ -1,0 +1,6 @@
+{
+  "name": "STRATOS: The Storm-Crown Colossus",
+  "description": "A colossal articulated voxel elder dragon perched atop a shattered storm-lashed mountain citadel with real-time voxel destruction, 4-level baked corner AO, storm lightning, and synthesized monster audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

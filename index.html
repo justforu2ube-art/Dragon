@@ -1,0 +1,3346 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STRATOS: The Storm-Crown Colossus</title>
+  <meta name="description" content="A colossal articulated voxel elder dragon perched atop a shattered storm-lashed mountain citadel with real-time voxel destruction, 4-level baked corner AO, storm lightning, and synthesized monster audio." />
+  <meta property="og:title" content="STRATOS: The Storm-Crown Colossus" />
+  <meta property="og:description" content="A colossal articulated voxel elder dragon perched atop a shattered storm-lashed mountain citadel with real-time voxel destruction, 4-level baked corner AO, storm lightning, and synthesized monster audio." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <style>
+    :root {
+      --bg-void: #070b14;
+      --surface-panel: rgba(9, 14, 24, 0.88);
+      --surface-elevated: rgba(16, 24, 40, 0.94);
+      --border-hairline: rgba(166, 198, 232, 0.16);
+      --border-active: rgba(125, 211, 252, 0.48);
+      --text-primary: #edf3fa;
+      --text-secondary: rgba(203, 218, 238, 0.72);
+      --text-muted: rgba(160, 182, 208, 0.56);
+      --accent-storm: #7dd3fc;
+      --accent-storm-bg: rgba(56, 189, 248, 0.18);
+      --accent-amber: #f59e0b;
+      --accent-amber-bg: rgba(245, 158, 11, 0.16);
+      --font-display: 'Cinzel', 'Trajan Pro', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+      --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-void);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      cursor: grab;
+    }
+
+    #viewport:active {
+      cursor: grabbing;
+    }
+
+    #viewport.beam-aim {
+      cursor: crosshair;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Subtle edge scrim for quiet museum legibility */
+    .scrim-top {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 140px;
+      pointer-events: none;
+      z-index: 5;
+      background: linear-gradient(to bottom, rgba(4, 7, 14, 0.45), rgba(4, 7, 14, 0));
+    }
+
+    .ui-chrome {
+      transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1), transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    body.ui-hidden .ui-chrome {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+    }
+
+    /* Minimal museum title mark (top-left) */
+    .title-mark {
+      position: fixed;
+      top: 24px;
+      left: 28px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .title-mark h1 {
+      font-family: var(--font-display);
+      font-size: clamp(18px, 2.2vw, 24px);
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      color: rgba(237, 243, 250, 0.92);
+      line-height: 1.1;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
+    }
+
+    .title-mark p {
+      margin-top: 5px;
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.14em;
+      color: rgba(186, 206, 230, 0.64);
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Corner action cluster (bottom-right, low opacity at rest) */
+    .corner-dock {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .corner-buttons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0.76;
+      transition: opacity 0.2s ease;
+    }
+
+    .corner-buttons:hover,
+    .corner-buttons:focus-within,
+    .corner-dock.open .corner-buttons {
+      opacity: 1;
+    }
+
+    .ghost-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      background: var(--surface-panel);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .ghost-btn:hover {
+      background: var(--surface-elevated);
+      border-color: rgba(166, 198, 232, 0.34);
+    }
+
+    .ghost-btn:focus-visible {
+      outline: 2px solid var(--accent-storm);
+      outline-offset: 2px;
+    }
+
+    .ghost-btn.icon-only {
+      width: 36px;
+      padding: 0;
+    }
+
+    .ghost-btn.is-active {
+      border-color: var(--border-active);
+      color: var(--accent-storm);
+    }
+
+    /* Compact translucent control popover */
+    .control-popover {
+      width: min(332px, calc(100vw - 44px));
+      padding: 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border-hairline);
+      background: var(--surface-panel);
+      box-shadow: 0 20px 52px rgba(2, 6, 14, 0.62);
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .corner-dock.open .control-popover {
+      display: flex;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .ctrl-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .ctrl-value {
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 3px;
+      border-radius: 6px;
+      background: rgba(4, 8, 16, 0.65);
+      border: 1px solid rgba(166, 198, 232, 0.08);
+    }
+
+    .seg-btn {
+      height: 30px;
+      padding: 0 4px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .seg-btn:focus-visible {
+      outline: 2px solid var(--accent-storm);
+      outline-offset: 1px;
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background: var(--accent-storm-bg);
+      border-color: var(--border-active);
+      color: #e6f7ff;
+    }
+
+    /* Range slider */
+    .slider-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(to right, #d99b43 0%, #3d6b99 42%, #182744 74%, #0f1626 100%);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #edf3fa;
+      border: 2px solid #09111f;
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #edf3fa;
+      border: 2px solid #09111f;
+      cursor: pointer;
+    }
+
+    .slider-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .row-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .cam-btn {
+      flex: 1;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .cam-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(166, 198, 232, 0.3);
+    }
+
+    .cam-btn:focus-visible {
+      outline: 2px solid var(--accent-storm);
+      outline-offset: 2px;
+    }
+
+    .rebuild-btn {
+      display: none;
+      width: 100%;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: var(--accent-amber-bg);
+      color: #fde68a;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .rebuild-btn.visible {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .rebuild-btn:hover {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: rgba(251, 191, 36, 0.65);
+    }
+
+    .hotkey-hint {
+      padding-top: 10px;
+      border-top: 1px solid rgba(166, 198, 232, 0.1);
+      font-size: 10px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      line-height: 1.4;
+    }
+
+    .fallback-msg {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #070b14;
+      color: #e2e8f0;
+      text-align: center;
+      padding: 24px;
+      z-index: 50;
+    }
+
+    .fallback-msg.visible {
+      display: flex;
+    }
+
+    @media (max-width: 640px) {
+      .title-mark {
+        top: 16px;
+        left: 16px;
+      }
+      .corner-dock {
+        right: 14px;
+        bottom: 14px;
+      }
+      .seg-btn {
+        font-size: 10.5px;
+      }
+    }
+  </style>
+</head>
+<body data-state="sentinel" data-craters="0">
+  <div id="viewport" data-testid="webgl-viewport" aria-label="STRATOS 3D voxel scene"></div>
+  <div class="scrim-top ui-chrome" aria-hidden="true"></div>
+
+  <header class="title-mark ui-chrome">
+    <h1>STRATOS</h1>
+    <p>The Storm-Crown Colossus</p>
+  </header>
+
+  <aside class="corner-dock ui-chrome" id="cornerDock">
+    <section class="control-popover" id="controlPopover" role="region" aria-label="Scene Controls">
+      <div class="ctrl-group">
+        <div class="ctrl-header">
+          <span>Dragon State</span>
+          <span class="ctrl-value" id="stateLabel">Sentinel</span>
+        </div>
+        <div class="segmented" role="group" aria-label="Dragon state selector">
+          <button type="button" class="seg-btn" data-state-btn="sentinel" aria-pressed="true">Sentinel</button>
+          <button type="button" class="seg-btn" data-state-btn="roar" aria-pressed="false">Roar</button>
+          <button type="button" class="seg-btn" data-state-btn="beam" aria-pressed="false">Storm Beam</button>
+          <button type="button" class="seg-btn" data-state-btn="flight" aria-pressed="false">Flight</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-header">
+          <label for="atmoSlider">Atmosphere</label>
+          <span class="ctrl-value" id="atmoLabel">Tempest Twilight</span>
+        </div>
+        <div class="slider-wrap">
+          <input id="atmoSlider" type="range" min="0" max="100" step="1" value="38" aria-label="Atmosphere mood" />
+          <div class="slider-labels" aria-hidden="true">
+            <span>Golden Break</span>
+            <span>Midnight Storm</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-header">
+          <span>Camera View</span>
+          <span class="ctrl-value" id="camIndex">1 / 5</span>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="cam-btn" id="camCycleBtn" aria-label="Cycle camera preset">
+            <span id="camLabel">Colossal Low-Angle</span>
+            <span aria-hidden="true">↻</span>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="rebuild-btn" id="rebuildBtn" aria-label="Rebuild spire">
+        Rebuild Spire
+      </button>
+
+      <div class="hotkey-hint">
+        <span>1–4 States</span>
+        <span>·</span>
+        <span>Click Spire in Beam</span>
+        <span>·</span>
+        <span>R Rebuild</span>
+        <span>·</span>
+        <span>M Mute</span>
+        <span>·</span>
+        <span>H Hide UI</span>
+      </div>
+    </section>
+
+    <div class="corner-buttons">
+      <button type="button" class="ghost-btn icon-only" id="muteBtn" aria-label="Unmute audio" title="Toggle Audio (M)">
+        <svg id="muteIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+      <button type="button" class="ghost-btn" id="controlsToggle" aria-expanded="false" aria-controls="controlPopover">
+        Controls
+      </button>
+    </div>
+  </aside>
+
+  <div class="fallback-msg" id="fallbackMsg" role="alert">
+    <div>
+      <h2 style="font-family: var(--font-display); letter-spacing: 0.16em; margin-bottom: 10px;">WebGL Unavailable</h2>
+      <p style="color: var(--text-secondary); font-size: 14px;">Please open this file in a WebGL2-capable browser such as Chrome.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://esm.sh/three@0.170.0';
+    import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+
+    // =========================================================================
+    // 0. DETERMINISTIC NOISE, HASH & UTILITIES
+    // =========================================================================
+    function hash3(x, y, z) {
+      let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647)) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+    }
+
+    function noise2(x, z) {
+      const xi = Math.floor(x), zi = Math.floor(z);
+      const xf = x - xi, zf = z - zi;
+      const u = xf * xf * (3 - 2 * xf);
+      const v = zf * zf * (3 - 2 * zf);
+      const a = hash3(xi, 0, zi);
+      const b = hash3(xi + 1, 0, zi);
+      const c = hash3(xi, 0, zi + 1);
+      const d = hash3(xi + 1, 0, zi + 1);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+
+    function fbm2(x, z, octaves = 4) {
+      let sum = 0, amp = 0.5, freq = 1, norm = 0;
+      for (let i = 0; i < octaves; i++) {
+        sum += noise2(x * freq, z * freq) * amp;
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.02;
+      }
+      return sum / norm;
+    }
+
+    function noise3(x, y, z) {
+      const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+      const xf = x - xi, yf = y - yi, zf = z - zi;
+      const u = xf * xf * (3 - 2 * xf);
+      const v = yf * yf * (3 - 2 * yf);
+      const w = zf * zf * (3 - 2 * zf);
+      const n000 = hash3(xi, yi, zi), n100 = hash3(xi + 1, yi, zi);
+      const n010 = hash3(xi, yi + 1, zi), n110 = hash3(xi + 1, yi + 1, zi);
+      const n001 = hash3(xi, yi, zi + 1), n101 = hash3(xi + 1, yi, zi + 1);
+      const n011 = hash3(xi, yi + 1, zi + 1), n111 = hash3(xi + 1, yi + 1, zi + 1);
+      const nx00 = n000 + (n100 - n000) * u;
+      const nx10 = n010 + (n110 - n010) * u;
+      const nx01 = n001 + (n101 - n001) * u;
+      const nx11 = n011 + (n111 - n011) * u;
+      const nxy0 = nx00 + (nx10 - nx00) * v;
+      const nxy1 = nx01 + (nx11 - nx01) * v;
+      return nxy0 + (nxy1 - nxy0) * w;
+    }
+
+    function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+
+    // Pre-allocated scratch math helpers (zero GC inside animation loop)
+    const _vA = new THREE.Vector3();
+    const _vB = new THREE.Vector3();
+    const _vC = new THREE.Vector3();
+    const _vD = new THREE.Vector3();
+    const _vE = new THREE.Vector3();
+    const _qA = new THREE.Quaternion();
+    const _qB = new THREE.Quaternion();
+    const _mA = new THREE.Matrix4();
+    const _mB = new THREE.Matrix4();
+    const _color = new THREE.Color();
+    const _color2 = new THREE.Color();
+    const _color3 = new THREE.Color();
+    const _dummy = new THREE.Object3D();
+
+    // =========================================================================
+    // 1. RENDERER & SOFTWARE-WEBGL GUARD
+    // =========================================================================
+    const isSoftwareGl = (() => {
+      try {
+        const probe = document.createElement('canvas').getContext('webgl2');
+        if (!probe) return true;
+        const ext = probe.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
+        const gpu = String(probe.getParameter(param) || '');
+        probe.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return true;
+      }
+    })();
+
+    const viewportEl = document.getElementById('viewport');
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      document.getElementById('fallbackMsg').classList.add('visible');
+      throw new Error('WebGL unavailable');
+    }
+
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    viewportEl.appendChild(renderer.domElement);
+
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+    }, false);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0c1629);
+    scene.fog = new THREE.FogExp2(0x101d34, 0.0046);
+
+    // Zero-dependency procedural studio environment map for crisp bronze/wet obsidian reflections
+    const pmremGen = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGen.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmremGen.dispose();
+
+    // Procedural storm sky gradient dome (cinematic backlit silhouette horizon behind wings!)
+    const skyUniforms = {
+      uTopColor: { value: new THREE.Color(0x0a1324) },
+      uMidColor: { value: new THREE.Color(0x162947) },
+      uHorizonColor: { value: new THREE.Color(0x284366) },
+      uFlash: { value: 0.0 },
+    };
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(320, 24, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: skyUniforms,
+        vertexShader: `varying vec3 vWorldPos; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+        fragmentShader: `
+          varying vec3 vWorldPos;
+          uniform vec3 uTopColor;
+          uniform vec3 uMidColor;
+          uniform vec3 uHorizonColor;
+          uniform float uFlash;
+          void main() {
+            vec3 d = normalize(vWorldPos);
+            float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.42, 0.64, h));
+            col = mix(col, uTopColor, smoothstep(0.62, 0.92, h));
+            // Subtle storm-break backlit aura behind dragon's colossal wing silhouette
+            float back = max(0.0, dot(d, normalize(vec3(0.1, 0.25, -0.96))));
+            col += vec3(0.18, 0.34, 0.52) * pow(back, 5.0) * (0.45 + uFlash * 2.2);
+            col += vec3(0.42, 0.68, 0.92) * pow(back, 22.0) * uFlash * 2.8;
+            gl_FragColor = vec4(col, 1.0);
+          }`
+      })
+    );
+    scene.add(skyDome);
+
+    const camera = new THREE.PerspectiveCamera(41, window.innerWidth / window.innerHeight, 0.5, 580);
+    camera.position.set(42, 21, 90);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = !isSoftwareGl;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 10;
+    controls.maxDistance = 190;
+    controls.maxPolarAngle = Math.PI * 0.68;
+    controls.target.set(-1, 26, 2);
+    controls.update();
+
+    // =========================================================================
+    // 2. ARTISAN VOXEL PALETTE & CUSTOM PBR SHADER EXTENSION
+    // =========================================================================
+    // Palette entry: [hex, roughness, metalness, emissiveTag, variationAmount]
+    // emissiveTag:
+    //   0.00 = standard dielectric/metal
+    //   0.25 = wing membrane backlit indigo-crimson + cyan veins
+    //   0.45 = warm amber brazier / torch flame
+    //   0.65 = glowing cyan-white storm eye / throat / chest core
+    //   0.82 = fulgurite hot rim (handled dynamically)
+    //   >= 1.0 = dorsal spine vertebra (encoded as 1.0 + spineT [0..1])
+    const PALETTE = [
+      null, // 0 = empty
+      // 1..5: Granite & basalt strata (storm-bleached alpine cliffs)
+      [0x3c4654, 0.80, 0.05, 0.0, 0.14], // 1: dark basalt
+      [0x536070, 0.78, 0.04, 0.0, 0.14], // 2: mid slate-granite
+      [0x6e7b8b, 0.82, 0.03, 0.0, 0.13], // 3: storm-bleached granite
+      [0x28303c, 0.42, 0.12, 0.0, 0.10], // 4: wet cliff ledge obsidian rock
+      [0x46525e, 0.86, 0.02, 0.0, 0.12], // 5: weathered mossy granite base
+      // 6..8: Masonry & citadel stone
+      [0x66707c, 0.82, 0.03, 0.0, 0.12], // 6: cut tower stone
+      [0x495360, 0.80, 0.04, 0.0, 0.11], // 7: dark mortar/foundation ashlar
+      [0x808c99, 0.84, 0.03, 0.0, 0.10], // 8: capstone highlight stone
+      // 9..11: Weathered spruce timber & moss
+      [0x4a382b, 0.88, 0.02, 0.0, 0.12], // 9: dark weathered spruce
+      [0x624936, 0.86, 0.02, 0.0, 0.11], // 10: warm timber beam
+      [0x3d513e, 0.90, 0.02, 0.0, 0.14], // 11: alpine moss tuft
+      // 12..14: Warm braziers & banners
+      [0x252830, 0.45, 0.78, 0.0, 0.06], // 12: forged iron brazier bowl
+      [0xff9e2c, 0.30, 0.00, 0.45, 0.10], // 13: amber torch flame core
+      [0xffd680, 0.25, 0.00, 0.48, 0.08], // 14: bright yellow-gold flame tip
+      [0x7f2630, 0.85, 0.05, 0.0, 0.10], // 15: weathered crimson banner
+      [0xc79a44, 0.40, 0.75, 0.0, 0.08], // 16: tarnished banner gold trim
+      // 17..19: Waterfall & alpine snow flecks
+      [0x7ec0d8, 0.24, 0.08, 0.0, 0.08], // 17: rushing waterfall water
+      [0xcdeaf5, 0.42, 0.02, 0.0, 0.08], // 18: waterfall crest foam
+      [0x94a6b8, 0.76, 0.04, 0.0, 0.08], // 19: wind-scoured frost rock
+      // 20..22: Destruction fulgurite & crater glaze
+      [0x151822, 0.16, 0.48, 0.0, 0.05], // 20: cooled glossy charred fulgurite
+      [0x7c3aed, 0.22, 0.30, 0.82, 0.06], // 21: cooling violet crater rim
+      [0xe0f7ff, 0.18, 0.00, 0.88, 0.04], // 22: incandescent white-hot rim
+
+      // 23..38: DRAGON PALETTE (Rain-slicked obsidian, blue-slate armor, tarnished bronze/gold, wing membranes, storm core)
+      [0x18202c, 0.26, 0.24, 0.0, 0.12], // 23: wet dark obsidian primary scale
+      [0x222c3c, 0.32, 0.22, 0.0, 0.12], // 24: deep charcoal-blue scale highlight
+      [0x33445a, 0.42, 0.20, 0.0, 0.12], // 25: weathered blue-slate dorsal armor
+      [0x485d75, 0.46, 0.18, 0.0, 0.10], // 26: edge-worn armor crest plate
+      [0x2c3645, 0.38, 0.16, 0.0, 0.10], // 27: ventral ribbed scute slate
+      [0x434f60, 0.44, 0.14, 0.0, 0.10], // 28: pale belly scute highlight
+      [0x9c7b40, 0.28, 0.88, 0.0, 0.10], // 29: tarnished bronze horn/claw base
+      [0xc9a356, 0.24, 0.90, 0.0, 0.09], // 30: aged gold brow crest / tip
+      [0x664e2c, 0.38, 0.78, 0.0, 0.10], // 31: dark antique bronze root
+      [0x331c30, 0.56, 0.08, 0.25, 0.14], // 32: deep indigo-crimson wing membrane
+      [0x4d2033, 0.54, 0.08, 0.27, 0.14], // 33: weathered crimson wing inner fold
+      [0x272342, 0.52, 0.10, 0.26, 0.12], // 34: indigo outer membrane edge
+      [0x5994b8, 0.22, 0.12, 0.36, 0.08], // 35: backlit wing storm vein
+      [0xe6dfd0, 0.32, 0.08, 0.0, 0.08], // 36: serrated ivory fangs
+      [0x822638, 0.38, 0.05, 0.0, 0.08], // 37: deep crimson forked tongue / gums
+      [0x73e6ff, 0.14, 0.00, 0.68, 0.05], // 38: emissive storm-core cyan-white
+      [0xdcf8ff, 0.10, 0.00, 0.74, 0.03], // 39: hot white-cyan eye / beam core
+      [0x2b3648, 0.30, 0.20, 1.0, 0.08], // 40: dorsal spine ignitable plate (overridden per spine)
+      [0x121722, 0.20, 0.38, 0.0, 0.06], // 41: dark pupil / recess obsidian
+    ];
+
+    const AO_CURVE = [0.27, 0.53, 0.77, 1.0];
+
+    // Shared shader uniforms across all voxel meshes
+    const sharedUniforms = {
+      uTime: { value: 0 },
+      uLightningFlash: { value: 0 },
+      uStormCharge: { value: 0 },      // 0..1 overall energy glow
+      uChargePos: { value: -0.3 },     // -0.3..1.3 wave travelling tail -> throat
+      uBreathGlow: { value: 0.25 },    // chest rib glow
+    };
+
+    function createVoxelMaterial(extraOpts = {}) {
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.6,
+        metalness: 0.1,
+        ...extraOpts,
+      });
+
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = sharedUniforms.uTime;
+        shader.uniforms.uLightningFlash = sharedUniforms.uLightningFlash;
+        shader.uniforms.uStormCharge = sharedUniforms.uStormCharge;
+        shader.uniforms.uChargePos = sharedUniforms.uChargePos;
+        shader.uniforms.uBreathGlow = sharedUniforms.uBreathGlow;
+
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <common>',
+          `#include <common>
+          attribute vec3 aMat;
+          varying vec3 vMat;`
+        ).replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vMat = aMat;`
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vMat;
+          uniform float uTime;
+          uniform float uLightningFlash;
+          uniform float uStormCharge;
+          uniform float uChargePos;
+          uniform float uBreathGlow;`
+        ).replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          roughnessFactor = clamp(vMat.x, 0.08, 1.0);`
+        ).replace(
+          '#include <metalnessmap_fragment>',
+          `#include <metalnessmap_fragment>
+          metalnessFactor = clamp(vMat.y, 0.0, 1.0);`
+        ).replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          float et = vMat.z;
+          // Wing membrane backlit lightning translucency + faint storm veins
+          if (et > 0.20 && et < 0.32) {
+            float pulse = 0.08 + uLightningFlash * 1.65;
+            totalEmissiveRadiance += vec3(0.45, 0.14, 0.28) * pulse;
+          } else if (et >= 0.32 && et < 0.40) {
+            float vGlow = 0.16 + uLightningFlash * 2.2 + uStormCharge * 0.9;
+            totalEmissiveRadiance += vec3(0.32, 0.78, 1.0) * vGlow;
+          }
+          // Warm flickering brazier flames
+          else if (et >= 0.40 && et < 0.55) {
+            float flick = 0.85 + 0.22 * sin(uTime * 11.0 + vMat.x * 17.0);
+            totalEmissiveRadiance += vec3(1.0, 0.46, 0.08) * (1.85 * flick);
+          }
+          // Storm eyes, throat & chest core (crisp electric storm-cyan without whiteout blowouts)
+          else if (et >= 0.60 && et < 0.78) {
+            float corePower = 0.34 + uBreathGlow * 0.52 + uStormCharge * 1.65;
+            totalEmissiveRadiance += vec3(0.10, 0.68, 0.98) * corePower;
+          }
+          // Cooling fulgurite crater rims
+          else if (et >= 0.78 && et < 0.95) {
+            totalEmissiveRadiance += vColor.rgb * 1.45;
+          }
+          // Sequential dorsal spine ignition wave (tail tip t=0 -> throat t=1)
+          else if (et >= 0.99) {
+            float spineT = clamp(et - 1.0, 0.0, 1.0);
+            float dist = abs(spineT - uChargePos);
+            float wake = spineT <= uChargePos ? 1.0 : 0.0;
+            float wave = exp(-dist * dist * 46.0) * uStormCharge * 2.6;
+            float trail = wake * uStormCharge * 0.85;
+            float ambient = 0.03 + uLightningFlash * 0.14;
+            totalEmissiveRadiance += vec3(0.14, 0.76, 1.0) * (wave + trail + ambient);
+          }`
+        );
+      };
+      mat.customProgramCacheKey = () => 'stratos-voxel-pbr-v2';
+      return mat;
+    }
+
+    const worldVoxelMat = createVoxelMaterial({ envMapIntensity: 0.24 });
+    const dragonVoxelMat = createVoxelMaterial({ envMapIntensity: 0.68 });
+
+    // =========================================================================
+    // 3. TRUE FACE-CULLED VOXEL MESHER WITH 4-LEVEL BAKED CORNER AO & QUAD FLIP
+    // =========================================================================
+    const FACES = [
+      { dir: [1, 0, 0], corners: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], ao: [[[1,-1,0],[1,0,1],[1,-1,1]],[[1,-1,0],[1,0,-1],[1,-1,-1]],[[1,1,0],[1,0,-1],[1,1,-1]],[[1,1,0],[1,0,1],[1,1,1]]] },
+      { dir: [-1, 0, 0], corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], ao: [[[-1,-1,0],[-1,0,-1],[-1,-1,-1]],[[-1,-1,0],[-1,0,1],[-1,-1,1]],[[-1,1,0],[-1,0,1],[-1,1,1]],[[-1,1,0],[-1,0,-1],[-1,1,-1]]] },
+      { dir: [0, 1, 0], corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], ao: [[[-1,1,0],[0,1,1],[-1,1,1]],[[1,1,0],[0,1,1],[1,1,1]],[[1,1,0],[0,1,-1],[1,1,-1]],[[-1,1,0],[0,1,-1],[-1,1,-1]]] },
+      { dir: [0, -1, 0], corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], ao: [[[-1,-1,0],[0,-1,-1],[-1,-1,-1]],[[1,-1,0],[0,-1,-1],[1,-1,-1]],[[1,-1,0],[0,-1,1],[1,-1,1]],[[-1,-1,0],[0,-1,1],[-1,-1,1]]] },
+      { dir: [0, 0, 1], corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], ao: [[[-1,0,1],[0,-1,1],[-1,-1,1]],[[1,0,1],[0,-1,1],[1,-1,1]],[[1,0,1],[0,1,1],[1,1,1]],[[-1,0,1],[0,1,1],[-1,1,1]]] },
+      { dir: [0, 0, -1], corners: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], ao: [[[1,0,-1],[0,-1,-1],[1,-1,-1]],[[-1,0,-1],[0,-1,-1],[-1,-1,-1]],[[-1,0,-1],[0,1,-1],[-1,1,-1]],[[1,0,-1],[0,1,-1],[1,1,-1]]] },
+    ];
+
+    function computeCornerAO(s1, s2, c) {
+      if (s1 && s2) return 0;
+      return 3 - (s1 + s2 + c);
+    }
+
+    function compileVoxelGeometry(getVoxel, minX, minY, minZ, maxX, maxY, maxZ, scale = 1, spineTagOverride = -1, offsetX = 0, offsetY = 0, offsetZ = 0, colorOverrideFn = null) {
+      const positions = [];
+      const normals = [];
+      const colors = [];
+      const mats = [];
+      const indices = [];
+      let vertCount = 0;
+
+      for (let y = minY; y <= maxY; y++) {
+        for (let z = minZ; z <= maxZ; z++) {
+          for (let x = minX; x <= maxX; x++) {
+            const id = getVoxel(x, y, z);
+            if (!id) continue;
+            const entry = PALETTE[id];
+            if (!entry) continue;
+
+            let baseHex = entry[0];
+            let rough = entry[1];
+            let metal = entry[2];
+            let etag = entry[3];
+            const varAmt = entry[4];
+
+            if (spineTagOverride >= 0 && id === 40) {
+              etag = 1.0 + clamp(spineTagOverride, 0, 1);
+            }
+
+            let over = colorOverrideFn ? colorOverrideFn(x, y, z, id) : null;
+            if (over) {
+              _color.setHex(over.hex);
+              rough = over.rough;
+              metal = over.metal;
+              etag = over.etag;
+            } else {
+              _color.setHex(baseHex);
+              const h = hash3(x, y, z) * 2 - 1;
+              const lDelta = h * varAmt * 0.45;
+              const sDelta = h * 0.025;
+              const hsl = { h: 0, s: 0, l: 0 };
+              _color.getHSL(hsl);
+              _color.setHSL((hsl.h + sDelta * 0.1 + 1) % 1, clamp(hsl.s + sDelta, 0, 1), clamp(hsl.l + lDelta, 0.02, 0.98));
+            }
+
+            const br = _color.r, bg = _color.g, bb = _color.b;
+
+            for (let f = 0; f < 6; f++) {
+              const face = FACES[f];
+              const nx = face.dir[0], ny = face.dir[1], nz = face.dir[2];
+              if (getVoxel(x + nx, y + ny, z + nz) !== 0) continue;
+
+              // Subtle directional face shading bias (classic MagicaVoxel relief)
+              const faceBias = ny === 1 ? 1.05 : (ny === -1 ? 0.72 : (nx !== 0 ? 0.92 : 0.96));
+              const aos = [0, 0, 0, 0];
+
+              for (let c = 0; c < 4; c++) {
+                const corner = face.corners[c];
+                const aoOff = face.ao[c];
+                const s1 = getVoxel(x + aoOff[0][0], y + aoOff[0][1], z + aoOff[0][2]) ? 1 : 0;
+                const s2 = getVoxel(x + aoOff[1][0], y + aoOff[1][1], z + aoOff[1][2]) ? 1 : 0;
+                const cr = getVoxel(x + aoOff[2][0], y + aoOff[2][1], z + aoOff[2][2]) ? 1 : 0;
+                const aoLvl = computeCornerAO(s1, s2, cr);
+                aos[c] = aoLvl;
+
+                const aoMul = etag > 0.40 && etag < 0.78 ? 1.0 : AO_CURVE[aoLvl];
+                const shade = aoMul * faceBias;
+
+                positions.push(
+                  (x + corner[0] + offsetX) * scale,
+                  (y + corner[1] + offsetY) * scale,
+                  (z + corner[2] + offsetZ) * scale
+                );
+                normals.push(nx, ny, nz);
+                colors.push(br * shade, bg * shade, bb * shade);
+                mats.push(rough, metal, etag);
+              }
+
+              // Proper quad diagonal flipping for artifact-free AO interpolation
+              if (aos[0] + aos[2] > aos[1] + aos[3]) {
+                indices.push(vertCount, vertCount + 1, vertCount + 2, vertCount, vertCount + 2, vertCount + 3);
+              } else {
+                indices.push(vertCount + 1, vertCount + 2, vertCount + 3, vertCount + 1, vertCount + 3, vertCount);
+              }
+              vertCount += 4;
+            }
+          }
+        }
+      }
+
+      if (vertCount === 0) return null;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setAttribute('aMat', new THREE.Float32BufferAttribute(mats, 3));
+      geo.setIndex(indices);
+      geo.computeBoundingSphere();
+      return geo;
+    }
+
+    // Small helper class for building dense per-bone dragon voxel sub-grids
+    class SubVoxelGrid {
+      constructor(sx, sy, sz, ox, oy, oz) {
+        this.sx = sx; this.sy = sy; this.sz = sz;
+        this.ox = ox; this.oy = oy; this.oz = oz;
+        this.data = new Uint16Array(sx * sy * sz);
+      }
+      idx(x, y, z) { return x + this.sx * (z + this.sz * y); }
+      set(x, y, z, id) {
+        const ix = Math.round(x) - this.ox;
+        const iy = Math.round(y) - this.oy;
+        const iz = Math.round(z) - this.oz;
+        if (ix < 0 || ix >= this.sx || iy < 0 || iy >= this.sy || iz < 0 || iz >= this.sz) return;
+        this.data[this.idx(ix, iy, iz)] = id;
+      }
+      get(x, y, z) {
+        const ix = x - this.ox, iy = y - this.oy, iz = z - this.oz;
+        if (ix < 0 || ix >= this.sx || iy < 0 || iy >= this.sy || iz < 0 || iz >= this.sz) return 0;
+        return this.data[this.idx(ix, iy, iz)];
+      }
+      fillBox(x0, y0, z0, x1, y1, z1, idFn) {
+        const minX = Math.floor(Math.min(x0, x1)), maxX = Math.ceil(Math.max(x0, x1));
+        const minY = Math.floor(Math.min(y0, y1)), maxY = Math.ceil(Math.max(y0, y1));
+        const minZ = Math.floor(Math.min(z0, z1)), maxZ = Math.ceil(Math.max(z0, z1));
+        for (let y = minY; y <= maxY; y++) {
+          for (let z = minZ; z <= maxZ; z++) {
+            for (let x = minX; x <= maxX; x++) {
+              const id = typeof idFn === 'function' ? idFn(x, y, z) : idFn;
+              if (id >= 0) this.set(x, y, z, id);
+            }
+          }
+        }
+      }
+      fillEllipsoid(cx, cy, cz, rx, ry, rz, idFn) {
+        const minX = Math.floor(cx - rx), maxX = Math.ceil(cx + rx);
+        const minY = Math.floor(cy - ry), maxY = Math.ceil(cy + ry);
+        const minZ = Math.floor(cz - rz), maxZ = Math.ceil(cz + rz);
+        const irx = rx > 0 ? 1 / rx : 0, iry = ry > 0 ? 1 / ry : 0, irz = rz > 0 ? 1 / rz : 0;
+        for (let y = minY; y <= maxY; y++) {
+          for (let z = minZ; z <= maxZ; z++) {
+            for (let x = minX; x <= maxX; x++) {
+              const dx = (x - cx) * irx, dy = (y - cy) * iry, dz = (z - cz) * irz;
+              const d = dx * dx + dy * dy + dz * dz;
+              if (d <= 1.0) {
+                const id = typeof idFn === 'function' ? idFn(x, y, z, d) : idFn;
+                if (id >= 0) this.set(x, y, z, id);
+              }
+            }
+          }
+        }
+      }
+      fillTaperedLine(ax, ay, az, bx, by, bz, r0, r1, idFn) {
+        const dist = Math.hypot(bx - ax, by - ay, bz - az);
+        const steps = Math.max(2, Math.ceil(dist * 2.2));
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const x = lerp(ax, bx, t), y = lerp(ay, by, t), z = lerp(az, bz, t);
+          const r = lerp(r0, r1, t);
+          this.fillEllipsoid(x, y, z, r, r, r, typeof idFn === 'function' ? (vx, vy, vz, d) => idFn(vx, vy, vz, t, d) : idFn);
+        }
+      }
+      toMesh(scale, spineTag = -1, mat = dragonVoxelMat) {
+        const geo = compileVoxelGeometry(
+          (x, y, z) => this.get(x, y, z),
+          this.ox, this.oy, this.oz,
+          this.ox + this.sx - 1, this.oy + this.sy - 1, this.oz + this.sz - 1,
+          scale, spineTag
+        );
+        if (!geo) return new THREE.Mesh();
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = !isSoftwareGl;
+        mesh.receiveShadow = !isSoftwareGl;
+        return mesh;
+      }
+      countVoxels() {
+        let c = 0;
+        for (let i = 0; i < this.data.length; i++) if (this.data[i]) c++;
+        return c;
+      }
+    }
+
+    // =========================================================================
+    // 4. CHUNKED MOUNTAIN CITADEL WORLD (DESTRUCTIBLE + RE-MESHABLE + AO)
+    // =========================================================================
+    const CHUNK_SIZE = 16;
+    const WORLD_MIN_X = -48, WORLD_MAX_X = 47;
+    const WORLD_MIN_Y = -36, WORLD_MAX_Y = 39;
+    const WORLD_MIN_Z = -48, WORLD_MAX_Z = 47;
+
+    const worldChunks = new Map();
+    const worldChunkMeshes = new Map();
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    const savedVoxels = new Map();      // key -> original voxel id (for Rebuild Spire)
+    const fulguriteHeat = new Map();    // key -> { x, y, z, heat: 1..0 }
+    let craterCount = 0;
+    let heatDirty = false;
+    let lastHeatUpdate = 0;
+
+    function chunkKey(cx, cy, cz) { return `${cx},${cy},${cz}`; }
+    function voxKey(x, y, z) { return `${x},${y},${z}`; }
+
+    function getOrCreateChunk(cx, cy, cz) {
+      const k = chunkKey(cx, cy, cz);
+      let c = worldChunks.get(k);
+      if (!c) {
+        c = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE);
+        worldChunks.set(k, c);
+      }
+      return c;
+    }
+
+    function setWorldVoxel(x, y, z, id, trackChange = false) {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      if (ix < WORLD_MIN_X || ix > WORLD_MAX_X || iy < WORLD_MIN_Y || iy > WORLD_MAX_Y || iz < WORLD_MIN_Z || iz > WORLD_MAX_Z) return;
+      const cx = Math.floor(ix / CHUNK_SIZE), cy = Math.floor(iy / CHUNK_SIZE), cz = Math.floor(iz / CHUNK_SIZE);
+      const lx = ix - cx * CHUNK_SIZE, ly = iy - cy * CHUNK_SIZE, lz = iz - cz * CHUNK_SIZE;
+      const chunk = getOrCreateChunk(cx, cy, cz);
+      const idx = lx + CHUNK_SIZE * (lz + CHUNK_SIZE * ly);
+      const prev = chunk[idx];
+      if (trackChange) {
+        const vk = voxKey(ix, iy, iz);
+        if (!savedVoxels.has(vk)) savedVoxels.set(vk, prev);
+      }
+      chunk[idx] = id;
+      return prev;
+    }
+
+    function getWorldVoxel(x, y, z) {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      if (ix < WORLD_MIN_X || ix > WORLD_MAX_X || iy < WORLD_MIN_Y || iy > WORLD_MAX_Y || iz < WORLD_MIN_Z || iz > WORLD_MAX_Z) return 0;
+      const cx = Math.floor(ix / CHUNK_SIZE), cy = Math.floor(iy / CHUNK_SIZE), cz = Math.floor(iz / CHUNK_SIZE);
+      const chunk = worldChunks.get(chunkKey(cx, cy, cz));
+      if (!chunk) return 0;
+      const lx = ix - cx * CHUNK_SIZE, ly = iy - cy * CHUNK_SIZE, lz = iz - cz * CHUNK_SIZE;
+      return chunk[lx + CHUNK_SIZE * (lz + CHUNK_SIZE * ly)];
+    }
+
+    function fulguriteColorOverride(x, y, z, id) {
+      const entry = fulguriteHeat.get(voxKey(x, y, z));
+      if (!entry) return null;
+      const h = entry.heat;
+      if (h > 0.62) {
+        // White-hot incandescent -> bright violet-cyan
+        const t = (h - 0.62) / 0.38;
+        _color2.setHex(0x8b5cf6).lerp(_color3.setHex(0xeafbff), t);
+        return { hex: _color2.getHex(), rough: 0.14, metal: 0.05, etag: 0.85 };
+      } else if (h > 0.15) {
+        // Cooling electric violet -> glossy charred dark fulgurite
+        const t = (h - 0.15) / 0.47;
+        _color2.setHex(0x161924).lerp(_color3.setHex(0x7c3aed), t);
+        return { hex: _color2.getHex(), rough: lerp(0.16, 0.24, t), metal: lerp(0.45, 0.20, t), etag: 0.82 * t };
+      } else {
+        return { hex: 0x141822, rough: 0.15, metal: 0.48, etag: 0.0 };
+      }
+    }
+
+    function rebuildChunkMesh(cx, cy, cz) {
+      const k = chunkKey(cx, cy, cz);
+      const existing = worldChunkMeshes.get(k);
+      if (existing) {
+        worldGroup.remove(existing);
+        existing.geometry.dispose();
+        worldChunkMeshes.delete(k);
+      }
+      if (!worldChunks.has(k)) return;
+      const x0 = cx * CHUNK_SIZE, y0 = cy * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+      const geo = compileVoxelGeometry(
+        getWorldVoxel,
+        x0, y0, z0,
+        Math.min(x0 + CHUNK_SIZE - 1, WORLD_MAX_X),
+        Math.min(y0 + CHUNK_SIZE - 1, WORLD_MAX_Y),
+        Math.min(z0 + CHUNK_SIZE - 1, WORLD_MAX_Z),
+        1.0, -1, 0, 0, 0,
+        fulguriteHeat.size > 0 ? fulguriteColorOverride : null
+      );
+      if (!geo) return;
+      const mesh = new THREE.Mesh(geo, worldVoxelMat);
+      mesh.castShadow = !isSoftwareGl;
+      mesh.receiveShadow = !isSoftwareGl;
+      mesh.userData.isTerrain = true;
+      worldGroup.add(mesh);
+      worldChunkMeshes.set(k, mesh);
+    }
+
+    function markChunkAreaDirty(x, y, z) {
+      const cx0 = Math.floor((x - 1) / CHUNK_SIZE), cx1 = Math.floor((x + 1) / CHUNK_SIZE);
+      const cy0 = Math.floor((y - 1) / CHUNK_SIZE), cy1 = Math.floor((y + 1) / CHUNK_SIZE);
+      const cz0 = Math.floor((z - 1) / CHUNK_SIZE), cz1 = Math.floor((z + 1) / CHUNK_SIZE);
+      const set = new Set();
+      for (let cy = cy0; cy <= cy1; cy++)
+        for (let cz = cz0; cz <= cz1; cz++)
+          for (let cx = cx0; cx <= cx1; cx++)
+            set.add(chunkKey(cx, cy, cz));
+      return set;
+    }
+
+    // Build Shattered Mountain Spire Citadel, Watchtower, Archway Bridge, Bastion, Waterfall
+    const BRAZIER_POSITIONS = [];
+    const BANNER_ANCHORS = [];
+    const PINE_LOCATIONS = [];
+
+    function generateCitadelWorld() {
+      worldChunks.clear();
+      BRAZIER_POSITIONS.length = 0;
+      BANNER_ANCHORS.length = 0;
+      PINE_LOCATIONS.length = 0;
+
+      // 1. Shattered Alpine Granite Spire Pinnacle + dramatic strata overhangs
+      for (let x = -38; x <= 38; x++) {
+        for (let z = -38; z <= 38; z++) {
+          const dist = Math.hypot(x, z);
+          const ridge = fbm2(x * 0.08 + 3.1, z * 0.08 - 1.7, 4);
+          const detail = fbm2(x * 0.22 - 4.2, z * 0.22 + 2.4, 3);
+
+          // Main central dragon perch plateau
+          let topY = -999;
+          const mainR = 14.5 + (ridge - 0.5) * 9.5;
+          if (dist < mainR + 12) {
+            const slope = clamp(1 - (dist - 10) / (mainR + 2), 0, 1);
+            topY = Math.round(-34 + Math.pow(slope, 0.72) * 49 + (detail - 0.5) * 5.0);
+          }
+
+          // Dragon summit crown flattening around perch ledges
+          if (dist < 13.5 && Math.abs(x) < 12.5 && z > -11.5 && z < 12.5) {
+            const targetTop = z > 1 ? 15 : 13;
+            topY = Math.max(topY, Math.round(targetTop + (detail - 0.5) * 1.6));
+          }
+
+          // Left-front Watchtower cliff ledge (-17, 6, 17)
+          const dTower = Math.hypot(x + 17, z - 17);
+          if (dTower < 10.5) {
+            const s = clamp(1 - (dTower - 5.2) / 5.3, 0, 1);
+            topY = Math.max(topY, Math.round(-28 + s * 34 + (detail - 0.5) * 1.2));
+          }
+          if (dTower < 5.6) topY = Math.max(topY, 6);
+
+          // Right-front Ruined Bastion Spur (19, 4, 14)
+          const dBastion = Math.hypot(x - 19, z - 14);
+          if (dBastion < 9.5) {
+            const s = clamp(1 - (dBastion - 4.8) / 4.7, 0, 1);
+            topY = Math.max(topY, Math.round(-30 + s * 34 + (detail - 0.5) * 1.2));
+          }
+          if (dBastion < 5.2) topY = Math.max(topY, 4);
+
+          // Rear dramatic jagged basalt pinnacle behind dragon wings
+          const dRear = Math.hypot(x + 5, z + 21);
+          if (dRear < 11) {
+            const s = clamp(1 - dRear / 11, 0, 1);
+            topY = Math.max(topY, Math.round(-26 + Math.pow(s, 0.8) * 44 + (ridge - 0.5) * 8));
+          }
+
+          // East-back secondary needle spire for whip tail framing
+          const dEast = Math.hypot(x - 22, z + 6);
+          if (dEast < 9.5) {
+            const s = clamp(1 - dEast / 9.5, 0, 1);
+            topY = Math.max(topY, Math.round(-28 + Math.pow(s, 0.78) * 41 + (detail - 0.5) * 5));
+          }
+
+          // Far-left jagged cliff shoulder
+          const dWest = Math.hypot(x + 26, z - 2);
+          if (dWest < 9.0) {
+            const s = clamp(1 - dWest / 9.0, 0, 1);
+            topY = Math.max(topY, Math.round(-32 + Math.pow(s, 0.85) * 40 + (detail - 0.5) * 4));
+          }
+
+          if (topY < WORLD_MIN_Y + 2) continue;
+          const clampedTop = Math.min(topY, 26);
+
+          for (let y = WORLD_MIN_Y; y <= clampedTop; y++) {
+            // Stratified cliff overhangs and crevices
+            const strata = Math.sin(y * 0.45 + ridge * 3.0) * 1.4;
+            const edgeFactor = clampedTop - y;
+            if (edgeFactor > 6 && edgeFactor < 22) {
+              const overhangCut = noise3(x * 0.14, y * 0.2, z * 0.14);
+              if (dist > mainR - 1.5 && dTower > 5.8 && dBastion > 5.4 && overhangCut < 0.28 + strata * 0.04) {
+                continue;
+              }
+            }
+            // Strata palette choice
+            const band = ((y + Math.round(ridge * 6)) % 7 + 7) % 7;
+            let matId = 2;
+            if (y === clampedTop && dist < 16) matId = 4; // wet obsidian perch rock
+            else if (y === clampedTop && detail > 0.62) matId = 11; // alpine moss tuft
+            else if (y === clampedTop && y >= 14 && detail > 0.45) matId = 19; // frost-bleached stone
+            else if (band === 0 || band === 4) matId = 1; // dark basalt band
+            else if (band === 2 || band === 5) matId = 3; // pale granite band
+            else if (y < -4) matId = 1;
+            setWorldVoxel(x, y, z, matId);
+          }
+        }
+      }
+
+      // 2. Flatten exact claw anchor ledges cleanly so talons lock solidly onto stone
+      const perchLedges = [
+        [-8, 15, 9, 4], [8, 15, 9, 4],   // Front-left & front-right claws
+        [-9, 13, -7, 4], [9, 13, -7, 4], // Rear-left & rear-right claws
+      ];
+      for (const [lx, ly, lz, r] of perchLedges) {
+        for (let dx = -r; dx <= r; dx++) {
+          for (let dz = -r; dz <= r; dz++) {
+            if (dx * dx + dz * dz <= r * r + 1) {
+              for (let y = ly - 3; y <= ly; y++) setWorldVoxel(lx + dx, y, lz + dz, y === ly ? 4 : 1);
+              for (let y = ly + 1; y <= ly + 5; y++) setWorldVoxel(lx + dx, y, lz + dz, 0);
+            }
+          }
+        }
+      }
+
+      // 3. Stone Archway Bridge connecting Watchtower ledge (-13, 6, 15) to Central Terrace (-2, 10, 12)
+      const bridgeSteps = 16;
+      for (let i = 0; i <= bridgeSteps; i++) {
+        const t = i / bridgeSteps;
+        const bx = Math.round(lerp(-14, -2, t));
+        const bz = Math.round(lerp(16, 12, t));
+        const deckY = Math.round(lerp(7, 11, t) + Math.sin(t * Math.PI) * 1.1);
+        for (let w = -1; w <= 1; w++) {
+          const px = bx;
+          const pz = bz + w;
+          setWorldVoxel(px, deckY, pz, 8);
+          setWorldVoxel(px, deckY - 1, pz, 6);
+          // Vaulted underside arch ribs
+          const archDrop = Math.round(Math.pow(Math.abs(t - 0.5) * 2, 2.2) * 7);
+          if (i === 0 || i === 1 || i === bridgeSteps || i === bridgeSteps - 1) {
+            for (let y = deckY - 10; y < deckY - 1; y++) setWorldVoxel(px, y, pz, 7);
+          } else {
+            setWorldVoxel(px, deckY - 2, pz, 7);
+            if (archDrop > 1) setWorldVoxel(px, deckY - 2 - Math.min(archDrop, 2), pz, 7);
+          }
+        }
+        // Parapet side walls with broken weathered gaps
+        if (i % 2 === 0 || i === 0 || i === bridgeSteps) {
+          if (hash3(bx, deckY, bz + 2) > 0.25) setWorldVoxel(bx, deckY + 1, bz + 2, 6);
+          if (hash3(bx, deckY, bz - 2) > 0.30) setWorldVoxel(bx, deckY + 1, bz - 2, 6);
+        }
+      }
+
+      // 4. Tiny Crumbling Watchtower at (-17, 6, 17) — crucial MEGALOPHOBIA scale reference!
+      const tx = -17, ty = 7, tz = 17;
+      for (let y = ty; y < ty + 10; y++) {
+        const w = y < ty + 2 ? 3 : 2;
+        for (let dx = -w; dx <= w; dx++) {
+          for (let dz = -w; dz <= w; dz++) {
+            const onEdge = Math.abs(dx) === w || Math.abs(dz) === w;
+            const corner = Math.abs(dx) === w && Math.abs(dz) === w;
+            if (!onEdge && y > ty) {
+              setWorldVoxel(tx + dx, y, tz + dz, 0);
+              continue;
+            }
+            // Arched doorway on +X/+Z facing dragon stairs
+            if (y >= ty && y <= ty + 2 && dz === w && Math.abs(dx) <= 0) {
+              setWorldVoxel(tx + dx, y, tz + dz, 0);
+              continue;
+            }
+            // Narrow arrow slit windows
+            if ((y === ty + 5 || y === ty + 6) && (dx === 0 && Math.abs(dz) === w || dz === 0 && Math.abs(dx) === w)) {
+              setWorldVoxel(tx + dx, y, tz + dz, 0);
+              continue;
+            }
+            // Corner erosion on top levels
+            if (y >= ty + 8 && corner && dx > 0 && dz > 0) continue;
+            setWorldVoxel(tx + dx, y, tz + dz, y < ty + 2 ? 7 : (hash3(dx, y, dz) > 0.65 ? 8 : 6));
+          }
+        }
+      }
+      // Battlements & timber overhang
+      for (let dx = -3; dx <= 3; dx++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          const edge = Math.abs(dx) === 3 || Math.abs(dz) === 3;
+          setWorldVoxel(tx + dx, ty + 10, tz + dz, edge ? 8 : 9);
+          if (edge && ((Math.abs(dx) + Math.abs(dz)) % 2 === 0)) {
+            if (!(dx === 3 && dz === 3)) setWorldVoxel(tx + dx, ty + 11, tz + dz, 6);
+          }
+        }
+      }
+      // Partially pitched weathered spruce watchtower roof on one half
+      for (let i = 0; i < 4; i++) {
+        for (let dz = -2 + Math.floor(i * 0.5); dz <= 1; dz++) {
+          for (let dx = -2 + Math.floor(i * 0.5); dx <= 1; dx++) {
+            if (Math.abs(dx) === 2 - Math.floor(i * 0.5) || Math.abs(dz) === 2 - Math.floor(i * 0.5) || i === 3) {
+              setWorldVoxel(tx + dx - 1, ty + 11 + i, tz + dz - 1, i % 2 === 0 ? 9 : 10);
+            }
+          }
+        }
+      }
+      // Rooftop timber flag mast + fluttering banner anchor
+      for (let y = ty + 11; y <= ty + 16; y++) setWorldVoxel(tx + 2, y, tz + 2, 9);
+      BANNER_ANCHORS.push({ x: tx + 2.5, y: ty + 16, z: tz + 2.5, scale: 1.0, dir: 1 });
+
+      // 5. Secondary Ruined Bastion on east spur (19, 5, 14) + broken arch
+      const bx = 19, by = 5, bz = 14;
+      for (let y = by; y < by + 7; y++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          for (let dz = -2; dz <= 2; dz++) {
+            const onEdge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+            if (!onEdge && y > by) continue;
+            if (y >= by + 5 && dx < 0 && dz < 0) continue; // shattered ruin edge
+            if (y === by + 6 && ((dx + dz) & 1)) continue;
+            setWorldVoxel(bx + dx, y, bz + dz, y < by + 2 ? 7 : 6);
+          }
+        }
+      }
+      for (let y = by + 6; y <= by + 11; y++) setWorldVoxel(bx + 2, y, bz + 2, 9);
+      BANNER_ANCHORS.push({ x: bx + 2.5, y: by + 11, z: bz + 2.5, scale: 0.85, dir: -1 });
+
+      // Broken bridge stub leading from east bastion toward central spire
+      for (let i = 0; i < 6; i++) {
+        const px = 16 - i, pz = 13;
+        const py = 6 + Math.floor(i * 0.4);
+        setWorldVoxel(px, py, pz, 8);
+        setWorldVoxel(px, py, pz + 1, 6);
+        setWorldVoxel(px, py - 1, pz, 7);
+      }
+
+      // 6. Warm Ember Braziers placed directly beneath & flanking dragon talons for warm/cool contrast
+      const brazierCoords = [
+        [tx + 2, ty + 11, tz - 2],   // Watchtower beacon
+        [-3, 12, 13],                // Bridgehead left flanking dragon claw
+        [3, 15, 12],                 // Central ledge right flanking dragon claw
+        [bx - 1, by + 1, bz + 2],    // East bastion lantern
+        [-12, 15, 10],               // Outer cliff sentry brazier
+      ];
+      for (const [fx, fy, fz] of brazierCoords) {
+        setWorldVoxel(fx, fy - 1, fz, 7);
+        setWorldVoxel(fx, fy, fz, 12);
+        setWorldVoxel(fx, fy + 1, fz, 13);
+        setWorldVoxel(fx, fy + 2, fz, hash3(fx, fy, fz) > 0.4 ? 14 : 13);
+        BRAZIER_POSITIONS.push(new THREE.Vector3(fx + 0.5, fy + 2.0, fz + 0.5));
+      }
+
+      // 7. Narrow Cliffside Waterfall (14, 12, 3) cascading down to -30
+      for (let y = 12; y >= -30; y--) {
+        const sway = y < 4 ? Math.round(Math.sin(y * 0.25) * 0.5) : 0;
+        const zOut = y > 6 ? 3 : (y > -6 ? 5 : 7);
+        setWorldVoxel(14 + sway, y, zOut, y > 10 || y < -14 ? 18 : 17);
+        if (y < 6) setWorldVoxel(15 + sway, y, zOut, hash3(15, y, zOut) > 0.45 ? 17 : 18);
+      }
+
+      // 8. Miniature Cliff Pine Anchor Points (for animated wind-bent voxel conifers!)
+      const pineCoords = [
+        [-22, 6, 15, 1.0], [-14, 6, 22, 0.85], [-20, 4, 21, 0.72],
+        [-25, 8, 1, 1.05], [-27, 6, -3, 0.82],
+        [23, 4, 18, 0.9], [16, 4, 19, 0.75], [22, 8, -5, 1.0],
+        [-11, 11, 18, 0.7], [-5, 10, 18, 0.65],
+        [12, 12, 12, 0.8], [6, 14, -14, 0.95], [-10, 14, -15, 1.05],
+      ];
+      for (const [px, py, pz, s] of pineCoords) {
+        // Find actual rock surface directly below coordinate
+        let sy = -999;
+        for (let y = 24; y >= -12; y--) {
+          if (getWorldVoxel(px, y, pz)) { sy = y + 1; break; }
+        }
+        if (sy > -10) PINE_LOCATIONS.push({ x: px + 0.5, y: sy, z: pz + 0.5, scale: s });
+      }
+
+      // Compile all spatial chunks with cross-chunk neighbor culling & 4-level AO
+      for (const k of worldChunks.keys()) {
+        const [cx, cy, cz] = k.split(',').map(Number);
+        rebuildChunkMesh(cx, cy, cz);
+      }
+    }
+
+    generateCitadelWorld();
+
+    // =========================================================================
+    // 5. MINIATURIZED VOXEL FLORA, BANNERS, BIRDS, CLOUDS, RAIN & WATERFALL MIST
+    // =========================================================================
+    // 5a. Wind-bent Cliff Pines (multi-tier crisp voxel clusters pivoting at root!)
+    const pineGroups = [];
+    const pineWoodMat = new THREE.MeshStandardMaterial({ color: 0x423022, roughness: 0.92, metalness: 0.02 });
+    const pineLeafMat = new THREE.MeshStandardMaterial({ color: 0x2a4538, roughness: 0.88, metalness: 0.03 });
+    const pineLeafHiMat = new THREE.MeshStandardMaterial({ color: 0x3b5c48, roughness: 0.86, metalness: 0.03 });
+
+    function buildCliffPines() {
+      const box1 = new THREE.BoxGeometry(1, 1, 1);
+      for (const loc of PINE_LOCATIONS) {
+        const g = new THREE.Group();
+        g.position.set(loc.x, loc.y, loc.z);
+        const s = loc.scale * 0.48; // TINY miniature scale beside colossal dragon claws!
+        const lean = (hash3(Math.round(loc.x), 7, Math.round(loc.z)) - 0.5) * 0.22;
+
+        // Trunk
+        const trunk = new THREE.Mesh(box1, pineWoodMat);
+        trunk.scale.set(s * 0.9, s * 4.5, s * 0.9);
+        trunk.position.set(0, s * 2.25, 0);
+        g.add(trunk);
+
+        // Stepped wind-swept foliage tiers
+        const tiers = [
+          [0, 3.2, 0, 3.6, 1.3, 3.6, pineLeafMat],
+          [0.25, 4.4, 0.1, 2.8, 1.3, 2.8, pineLeafHiMat],
+          [0.4, 5.6, -0.1, 2.0, 1.2, 2.0, pineLeafMat],
+          [0.55, 6.7, 0.0, 1.2, 1.4, 1.2, pineLeafHiMat],
+          [0.65, 7.8, 0.0, 0.65, 1.1, 0.65, pineLeafMat],
+        ];
+        for (const [tx, ty, tz, sx, sy, sz, mat] of tiers) {
+          const m = new THREE.Mesh(box1, mat);
+          m.scale.set(sx * s, sy * s, sz * s);
+          m.position.set(tx * s, ty * s, tz * s);
+          g.add(m);
+        }
+        g.userData = { baseLeanX: lean, baseLeanZ: -0.08 + lean * 0.6, bendX: 0, bendZ: 0, velX: 0, velZ: 0, phase: hash3(Math.round(loc.x), 1, Math.round(loc.z)) * 10 };
+        g.rotation.set(g.userData.baseLeanX, hash3(Math.round(loc.z), 3, Math.round(loc.x)) * Math.PI * 2, g.userData.baseLeanZ);
+        scene.add(g);
+        pineGroups.push(g);
+      }
+    }
+    buildCliffPines();
+
+    // 5b. Tattered Watchtower Banners (animated voxel strips snapping in storm wind)
+    const bannerStrips = [];
+    const bannerRedMat = new THREE.MeshStandardMaterial({ color: 0x872330, roughness: 0.85, metalness: 0.05 });
+    const bannerGoldMat = new THREE.MeshStandardMaterial({ color: 0xc99c42, roughness: 0.42, metalness: 0.72 });
+    const unitCubeGeo = new THREE.BoxGeometry(1, 1, 1);
+
+    for (const anchor of BANNER_ANCHORS) {
+      const segs = [];
+      for (let i = 0; i < 6; i++) {
+        const m = new THREE.Mesh(unitCubeGeo, i === 5 || i === 2 ? bannerGoldMat : bannerRedMat);
+        m.scale.set(0.65 * anchor.scale, (i > 3 ? 0.55 : 0.85) * anchor.scale, 0.16 * anchor.scale);
+        scene.add(m);
+        segs.push(m);
+      }
+      bannerStrips.push({ anchor, segs });
+    }
+
+    // 5c. Multi-layered Voxel Storm Cloud Decks (deep moody slate cumulus, behind AND between lower ledges!)
+    const CLOUD_COUNT = 160;
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0x3b4d68, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.08 });
+    const cloudMesh = new THREE.InstancedMesh(unitCubeGeo, cloudMat, CLOUD_COUNT);
+    cloudMesh.frustumCulled = false;
+    const clouds = [];
+    for (let i = 0; i < CLOUD_COUNT; i++) {
+      const layer = i % 3;
+      const angle = (i / CLOUD_COUNT) * Math.PI * 2 * 3.7 + hash3(i, 1, 2) * 0.8;
+      const radius = layer === 0 ? lerp(32, 102, hash3(i, 3, 4)) : (layer === 1 ? lerp(46, 140, hash3(i, 5, 6)) : lerp(26, 76, hash3(i, 7, 8)));
+      const baseY = layer === 0 ? lerp(-18, -4, hash3(i, 9, 10)) : (layer === 1 ? lerp(-32, -16, hash3(i, 11, 12)) : lerp(-12, 3, hash3(i, 13, 14)));
+      const sx = lerp(14, 38, hash3(i, 2, 7));
+      const sy = lerp(3.5, 8.5, hash3(i, 4, 9));
+      const sz = lerp(12, 28, hash3(i, 6, 3));
+      const bx = Math.cos(angle) * radius;
+      const bz = Math.sin(angle) * radius;
+      // Keep lower foreground clear so watchtower, bridge & pines stay framed crisply
+      const clearZ = bz > 18 && Math.abs(bx) < 36 ? bz + 34 : bz;
+      const cShade = layer === 1 ? 0.52 : (layer === 0 ? 0.72 : 0.92);
+      clouds.push({
+        bx, by: baseY, bz: clearZ,
+        ox: 0, oy: 0, oz: 0,
+        vx: 0, vy: 0, vz: 0,
+        sx, sy, sz,
+        driftSpeed: lerp(0.8, 2.6, hash3(i, 14, 15)),
+        shade: cShade,
+      });
+      _color.setRGB(cShade * 0.62, cShade * 0.74, cShade * 0.96);
+      cloudMesh.setColorAt(i, _color);
+    }
+    cloudMesh.instanceColor.needsUpdate = true;
+    scene.add(cloudMesh);
+
+    // 5d. Tiny Circling Voxel Birds beneath the wingtips (massive megalophobia scale cue!)
+    const BIRD_COUNT = 16;
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0x0b101b });
+    const birdMesh = new THREE.InstancedMesh(unitCubeGeo, birdMat, BIRD_COUNT * 2);
+    birdMesh.frustumCulled = false;
+    const birds = [];
+    for (let i = 0; i < BIRD_COUNT; i++) {
+      birds.push({
+        angle: (i / BIRD_COUNT) * Math.PI * 2,
+        radius: lerp(22, 46, hash3(i, 8, 3)),
+        y: lerp(4, 24, hash3(i, 2, 9)),
+        speed: lerp(0.28, 0.52, hash3(i, 5, 1)) * (i % 2 === 0 ? 1 : -1),
+        flapPhase: hash3(i, 3, 7) * Math.PI * 2,
+      });
+    }
+    scene.add(birdMesh);
+
+    // 5e. Crisp Slanted Voxel Rain Streaks (InstancedMesh)
+    const RAIN_COUNT = 520;
+    const rainMat = new THREE.MeshBasicMaterial({ color: 0x9ec8eb, transparent: true, opacity: 0.34, depthWrite: false });
+    const rainMesh = new THREE.InstancedMesh(unitCubeGeo, rainMat, RAIN_COUNT);
+    rainMesh.frustumCulled = false;
+    const rainDrops = [];
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      rainDrops.push({
+        x: (hash3(i, 1, 9) - 0.5) * 110,
+        y: lerp(-22, 62, hash3(i, 2, 8)),
+        z: (hash3(i, 3, 7) - 0.5) * 110,
+        speed: lerp(38, 62, hash3(i, 4, 6)),
+        len: lerp(1.4, 2.8, hash3(i, 5, 5)),
+      });
+    }
+    scene.add(rainMesh);
+
+    // 5f. Pooled Voxel Particle Systems (Embers, Waterfall Mist, Jaw Steam, Shockwave Ring, Debris Bricks)
+    const DEBRIS_MAX = 140;
+    const debrisMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.14 });
+    const debrisMesh = new THREE.InstancedMesh(unitCubeGeo, debrisMat, DEBRIS_MAX);
+    debrisMesh.frustumCulled = false;
+    const debris = [];
+    for (let i = 0; i < DEBRIS_MAX; i++) {
+      debris.push({ active: false, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vr: 0, size: 0.8, life: 0, bounces: 0 });
+      _dummy.position.set(0, -999, 0);
+      _dummy.scale.setScalar(0.001);
+      _dummy.updateMatrix();
+      debrisMesh.setMatrixAt(i, _dummy.matrix);
+      debrisMesh.setColorAt(i, _color.setHex(0x66707c));
+    }
+    debrisMesh.instanceMatrix.needsUpdate = true;
+    debrisMesh.instanceColor.needsUpdate = true;
+    scene.add(debrisMesh);
+    let debrisCursor = 0;
+
+    function spawnDebrisBrick(x, y, z, vx, vy, vz, hex, size = 0.85) {
+      const d = debris[debrisCursor];
+      debrisCursor = (debrisCursor + 1) % DEBRIS_MAX;
+      d.active = true;
+      d.x = x; d.y = y; d.z = z;
+      d.vx = vx; d.vy = vy; d.vz = vz;
+      d.rx = Math.random() * 6; d.ry = Math.random() * 6; d.rz = Math.random() * 6;
+      d.vr = (Math.random() - 0.5) * 14;
+      d.size = size;
+      d.life = 5.5 + Math.random() * 3.0;
+      d.bounces = 0;
+      debrisMesh.setColorAt(debris.indexOf(d), _color.setHex(hex));
+      debrisMesh.instanceColor.needsUpdate = true;
+    }
+
+    // Crisp blocky embers & waterfall mist / steam pool
+    const FX_MAX = 180;
+    const fxMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+    const fxMesh = new THREE.InstancedMesh(unitCubeGeo, fxMat, FX_MAX);
+    fxMesh.frustumCulled = false;
+    const fxParts = [];
+    for (let i = 0; i < FX_MAX; i++) {
+      fxParts.push({ active: false, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, size: 0.4, life: 0, maxLife: 1, grow: 0, gravity: 0 });
+      _dummy.position.set(0, -999, 0);
+      _dummy.scale.setScalar(0.001);
+      _dummy.updateMatrix();
+      fxMesh.setMatrixAt(i, _dummy.matrix);
+      fxMesh.setColorAt(i, _color.setHex(0xffffff));
+    }
+    fxMesh.instanceMatrix.needsUpdate = true;
+    fxMesh.instanceColor.needsUpdate = true;
+    scene.add(fxMesh);
+    let fxCursor = 0;
+
+    function spawnFxCube(x, y, z, vx, vy, vz, hex, size, life, grow = 0, gravity = 0) {
+      const idx = fxCursor;
+      fxCursor = (fxCursor + 1) % FX_MAX;
+      const p = fxParts[idx];
+      p.active = true;
+      p.x = x; p.y = y; p.z = z;
+      p.vx = vx; p.vy = vy; p.vz = vz;
+      p.size = size; p.life = life; p.maxLife = life;
+      p.grow = grow; p.gravity = gravity;
+      fxMesh.setColorAt(idx, _color.setHex(hex));
+      fxMesh.instanceColor.needsUpdate = true;
+    }
+
+    // Shockwave Ring of Voxel Mist (triggered by Sky-Rending Roar)
+    const RING_CUBES = 36;
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xbde8ff, transparent: true, opacity: 0, depthWrite: false });
+    const ringMesh = new THREE.InstancedMesh(unitCubeGeo, ringMat, RING_CUBES);
+    ringMesh.frustumCulled = false;
+    scene.add(ringMesh);
+    const shockwave = { active: false, origin: new THREE.Vector3(), radius: 1, age: 0, maxAge: 1.45 };
+
+    // =========================================================================
+    // 6. COLOSSAL ARTICULATED VOXEL DRAGON (STRATOS) — SEAMLESS MULTI-BONE RIG
+    // =========================================================================
+    // Scale: 1 dragon voxel = 0.50 world units -> ultra-dense MagicaVoxel armor, claws, fangs & wing veins!
+    // One splayed talon foot spans ~7.5 world units wide — visibly larger than the entire stone watchtower (6 units)!
+    const DSCALE = 0.50;
+    const dragonRoot = new THREE.Group();
+    dragonRoot.position.set(0, 17.5, 0);
+    scene.add(dragonRoot);
+
+    let totalDragonVoxels = 0;
+
+    function buildDragonSegment(grid, spineTag = -1) {
+      totalDragonVoxels += grid.countVoxels();
+      return grid.toMesh(DSCALE, spineTag, dragonVoxelMat);
+    }
+
+    // ---- 6a. THORAX, PELVIS, FLARING RIB-ARMOR & STORM CORE ----
+    const pelvisGroup = new THREE.Group();
+    pelvisGroup.position.set(0, 4.2, -3.6);
+    dragonRoot.add(pelvisGroup);
+
+    {
+      const g = new SubVoxelGrid(24, 20, 26, -12, -10, -12);
+      g.fillEllipsoid(0, 0, 0, 10.2, 8.2, 11.2, (x, y, z, d) => {
+        if (Math.abs(x) <= 2 && y > 4.2) return 25;
+        if (y < -4.2) return ((Math.round(z) & 1) ? 27 : 28);
+        return (hash3(x, y, z) > 0.35 ? 23 : 24);
+      });
+      // Overlapping hip armor plates
+      g.fillBox(-11, -2, -4, -7, 6, 6, (x, y, z) => y > 4 ? 26 : 25);
+      g.fillBox(7, -2, -4, 11, 6, 6, (x, y, z) => y > 4 ? 26 : 25);
+      // Dorsal spines (spine indices ~0.35)
+      for (let z = -8; z <= 6; z += 5) {
+        g.fillTaperedLine(0, 6.5, z, 0, 12.5, z - 2.5, 1.8, 0.45, (x, y, z, t) => t > 0.72 ? 30 : 40);
+      }
+      pelvisGroup.add(buildDragonSegment(g, 0.36));
+    }
+
+    const chestGroup = new THREE.Group();
+    chestGroup.position.set(0, 2.2, 5.2);
+    pelvisGroup.add(chestGroup);
+
+    {
+      // Deep barrel thorax with glowing recessed storm-core chamber peeking between ribs!
+      const g = new SubVoxelGrid(30, 28, 34, -15, -13, -12);
+      // Inner storm-core glowing reactor
+      g.fillEllipsoid(0, -1, 7, 6.2, 7.2, 8.5, (x, y, z, d) => d < 0.45 ? 39 : 38);
+      // Solid back & shoulder musculature shell with recessed glowing storm-core inside
+      g.fillEllipsoid(0, 1.8, 5, 11.8, 10.2, 13.5, (x, y, z) => {
+        // Recessed vertical sternum storm-fissures peeking between dark overlapping chest plates
+        if (z > 8 && y < 3 && y > -7.5 && Math.abs(x) < 4.5) {
+          const ribRow = (Math.floor(y + 10) % 3 === 0);
+          if (!ribRow && Math.abs(x) < 2.8) return -1;
+        }
+        if (y < -6 && Math.abs(x) < 5.5) return ((Math.floor(z) % 3 === 0) ? 28 : 27);
+        if (y > 6.5 && Math.abs(x) < 5.5) return 25;
+        return hash3(x, y, z) > 0.35 ? 23 : 24;
+      });
+      // Overlapping collar & heavy shoulder pauldrons
+      for (const s of [-1, 1]) {
+        g.fillEllipsoid(s * 9.8, 3.0, 7.5, 5.5, 6.0, 7.2, (x, y, z) => y > 5.5 ? 26 : 25);
+        // Tarnished bronze shoulder crest trim
+        g.fillTaperedLine(s * 12, 5.5, 11, s * 13.5, 9.5, 2, 1.6, 0.5, 29);
+      }
+      // Jagged dorsal crest spines (spine index ~0.52)
+      for (let z = -6; z <= 14; z += 5) {
+        const h = 14 + (z > 2 && z < 12 ? 3.5 : 0);
+        g.fillTaperedLine(0, 9.5, z, 0, h, z - 3.5, 2.1, 0.5, (x, y, z, t) => t > 0.78 ? 30 : 40);
+      }
+      // Rear socket overlap back into pelvis
+      g.fillEllipsoid(0, -1, -4, 9.2, 7.8, 6.5, 23);
+      chestGroup.add(buildDragonSegment(g, 0.52));
+    }
+
+    // Articulated Left & Right Rib-Armor Plates (tightly hugging barrel chest, flaring subtly on breaths/Roar!)
+    const ribPlates = [];
+    for (const side of [-1, 1]) {
+      const rp = new THREE.Group();
+      rp.position.set(side * 2.8, 0.2, 5.6);
+      chestGroup.add(rp);
+      const rg = new SubVoxelGrid(12, 16, 18, side > 0 ? -1 : -11, -8, -8);
+      for (let r = 0; r < 3; r++) {
+        const zPos = -3 + r * 4.2;
+        rg.fillTaperedLine(0, 3.2, zPos, side * 4.6, -1.2, zPos + 0.8, 1.5, 1.25, (x, y, z) => y < 0 ? 27 : 25);
+        rg.fillTaperedLine(side * 4.6, -1.2, zPos + 0.8, side * 1.2, -5.8, zPos + 1.4, 1.4, 1.1, 24);
+      }
+      rp.add(buildDragonSegment(rg));
+      ribPlates.push({ group: rp, side });
+    }
+
+    // ---- 6b. OVERLAPPING ARMORED NECK (9 articulated vertebrae, zero gaps!) ----
+    const NECK_SEGS = 9;
+    const neckBones = [];
+    let neckParent = chestGroup;
+    for (let i = 0; i < NECK_SEGS; i++) {
+      const t = i / (NECK_SEGS - 1);
+      const nb = new THREE.Group();
+      if (i === 0) nb.position.set(0, 3.8, 8.2);
+      else nb.position.set(0, 0.55, 2.55 - t * 0.25);
+      neckParent.add(nb);
+
+      const rW = lerp(6.8, 4.2, t);
+      const rH = lerp(6.5, 4.1, t);
+      const g = new SubVoxelGrid(20, 24, 18, -10, -9, -8);
+      // Generous spherical socket overlap into parent so zero gaps ever appear!
+      g.fillEllipsoid(0, 0, -0.5, rW, rH, 5.2, (x, y, z) => {
+        if (y < -rH * 0.45) return (i % 2 === 0 ? 27 : 28); // overlapping ventral slate scutes
+        if (y > rH * 0.42) return 25;
+        return hash3(x, y, z) > 0.35 ? 23 : 24;
+      });
+      // Subtle recessed glowing cyan storm-vein slit peeking between ventral armor scutes
+      if (i >= 2 && i <= 6 && (i % 2 === 0)) {
+        g.set(0, Math.round(-rH + 0.5), 1, 38);
+      }
+      // Cheek / side armor flanges
+      for (const s of [-1, 1]) {
+        g.fillTaperedLine(s * (rW - 0.8), 1.0, 0, s * (rW + 1.6), 2.5, -2.5, 1.3, 0.45, 26);
+      }
+      // Dorsal jagged crest spine (ignitable sequentially! spineT 0.62 -> 0.94)
+      const spH = lerp(12.2, 8.2, t);
+      g.fillTaperedLine(0, rH * 0.7, 0.5, 0, spH, -2.5, lerp(1.8, 1.2, t), 0.4, (x, y, z, st) => st > 0.72 ? 30 : 40);
+
+      nb.add(buildDragonSegment(g, lerp(0.62, 0.94, t)));
+      neckBones.push(nb);
+      neckParent = nb;
+    }
+
+    // ---- 6c. SCULPTED HORNED SKULL, HINGED JAW, ANTLERS, FANGS & TRACKING EYES ----
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.5, 2.2);
+    neckParent.add(headGroup);
+
+    const eyeIrisMeshes = [];
+    const jawGroup = new THREE.Group();
+    jawGroup.position.set(0, -1.35, 0.8);
+    headGroup.add(jawGroup);
+
+    const mouthGlowLight = new THREE.PointLight(0x55dcff, 0, 28, 1.6);
+    mouthGlowLight.position.set(0, -0.5, 4.8);
+    headGroup.add(mouthGlowLight);
+
+    {
+      // Upper Skull + Angular Brow Ridges + Flared Nostrils + Tarnished-Gold Antler Crown
+      const g = new SubVoxelGrid(34, 30, 36, -17, -8, -16);
+      // Cranium vault (overlapping socket back into neck)
+      g.fillEllipsoid(0, 1.6, 0.5, 5.8, 4.6, 6.2, (x, y, z) => y > 3.5 ? 25 : 23);
+      // Sculpted snout & nasal bridge
+      g.fillTaperedLine(0, 0.6, 4.0, 0, -0.4, 13.8, 4.2, 2.3, (x, y, z, t) => {
+        if (y > 2.2) return 26;
+        return hash3(x, y, z) > 0.4 ? 23 : 24;
+      });
+      // Angular upper brow shields & flared nostrils
+      for (const s of [-1, 1]) {
+        g.fillTaperedLine(s * 3.4, 4.2, 2.0, s * 4.4, 3.0, 8.8, 1.4, 0.8, 26);
+        g.fillTaperedLine(s * 4.0, 4.6, 2.0, s * 4.9, 5.6, -1.2, 1.2, 0.45, 30);
+        // Nostril flare & recess
+        g.fillEllipsoid(s * 2.1, 0.8, 12.6, 1.2, 1.1, 1.5, 25);
+        g.set(s * 2, 0.5, 13.8, 41);
+        // Recessed deep eye socket
+        g.fillEllipsoid(s * 4.4, 2.2, 4.2, 2.0, 1.9, 2.4, 41);
+        // Glowing storm eye back-plate inside socket
+        g.fillBox(s * 4.2, 1.8, 3.4, s * 4.7, 2.6, 4.9, 38);
+        // Cheek armor spikes swept dramatically back
+        g.fillTaperedLine(s * 5.2, -0.4, 1.5, s * 8.6, 0.8, -4.6, 1.6, 0.4, (vx, vy, vz, t) => t > 0.55 ? 29 : 25);
+        g.fillTaperedLine(s * 4.6, -2.0, 1.0, s * 7.2, -1.4, -3.5, 1.1, 0.35, 29);
+
+        // Swept MULTI-BRANCH tarnished-bronze/gold crown antlers!
+        g.fillTaperedLine(s * 3.2, 4.8, -0.5, s * 8.2, 10.6, -7.8, 2.1, 0.9, (vx, vy, vz, t) => t < 0.25 ? 31 : (t > 0.72 ? 30 : 29));
+        g.fillTaperedLine(s * 8.2, 10.6, -7.8, s * 11.4, 14.8, -14.2, 1.1, 0.4, 30);
+        // Secondary antler tine sweeping upward
+        g.fillTaperedLine(s * 6.4, 8.4, -5.0, s * 7.6, 14.5, -3.5, 1.0, 0.38, 30);
+        // Third rear curved tine
+        g.fillTaperedLine(s * 9.5, 12.2, -10.5, s * 13.8, 12.4, -12.0, 0.85, 0.35, 29);
+      }
+      // Median nasal crown horn
+      g.fillTaperedLine(0, 1.2, 11.6, 0, 4.4, 13.4, 1.1, 0.35, 30);
+      // Internally illuminated storm-throat roof cavity
+      g.fillBox(-2, -1.5, 1, 2, -0.2, 8, 38);
+      g.fillBox(-1, -1.0, 2, 1, -0.1, 6, 39);
+      // Serrated ivory upper fang rows
+      for (const s of [-1, 1]) {
+        for (let f = 0; f < 5; f++) {
+          const fz = 5.5 + f * 1.8;
+          const fx = s * lerp(3.4, 1.9, f / 4);
+          const flen = f === 3 ? 3.2 : (f === 4 ? 2.4 : 2.1);
+          g.fillTaperedLine(fx, -1.2, fz, fx, -1.2 - flen, fz + 0.3, 0.65, 0.25, 36);
+        }
+      }
+      // Head crown spine (spine index 0.99)
+      g.fillTaperedLine(0, 4.8, -1.5, 0, 9.8, -5.8, 1.6, 0.4, (vx, vy, vz, t) => t > 0.68 ? 30 : 40);
+
+      headGroup.add(buildDragonSegment(g, 0.99));
+
+      // Subtle tracking eye slit iris voxels (move smoothly toward user cursor/camera!)
+      const irisMat = new THREE.MeshBasicMaterial({ color: 0x051824 });
+      for (const s of [-1, 1]) {
+        const iris = new THREE.Mesh(unitCubeGeo, irisMat);
+        iris.scale.set(0.18 * DSCALE * 2.2, 0.95 * DSCALE, 0.32 * DSCALE);
+        iris.position.set(s * 4.85 * DSCALE, 2.2 * DSCALE, 4.35 * DSCALE);
+        headGroup.add(iris);
+        eyeIrisMeshes.push({ mesh: iris, baseX: s * 4.85 * DSCALE, baseY: 2.2 * DSCALE, baseZ: 4.35 * DSCALE });
+      }
+    }
+
+    {
+      // Hinged Lower Mandible with serrated fangs, chin beard spikes & forked crimson tongue
+      const g = new SubVoxelGrid(18, 12, 24, -9, -7, -6);
+      g.fillTaperedLine(0, 0, 0, 0, -0.8, 12.2, 3.6, 1.9, (x, y, z) => y < -2.2 ? 27 : 23);
+      // Glowing throat floor
+      g.fillBox(-1.6, -0.2, 0.5, 1.6, 0.6, 8.5, 38);
+      // Forked crimson tongue
+      g.fillTaperedLine(0, 0.4, 2.5, 0, 0.9, 10.5, 1.1, 0.55, 37);
+      g.fillTaperedLine(0, 0.9, 10.5, -1.2, 0.6, 13.5, 0.45, 0.25, 37);
+      g.fillTaperedLine(0, 0.9, 10.5, 1.2, 0.6, 13.5, 0.45, 0.25, 37);
+      // Lower fangs
+      for (const s of [-1, 1]) {
+        for (let f = 0; f < 4; f++) {
+          const fz = 4.8 + f * 1.9;
+          const fx = s * lerp(2.8, 1.4, f / 3);
+          g.fillTaperedLine(fx, 0.5, fz, fx, 2.3 + (f === 3 ? 0.8 : 0), fz + 0.2, 0.55, 0.22, 36);
+        }
+        // Chin armor horn
+        g.fillTaperedLine(s * 1.8, -2.2, 9.5, s * 2.2, -5.2, 5.2, 0.85, 0.3, 29);
+      }
+      g.fillTaperedLine(0, -2.6, 11.2, 0, -5.8, 8.2, 1.1, 0.35, 30);
+      jawGroup.add(buildDragonSegment(g));
+    }
+
+    // ---- 6d. QUADRUPED LIMBS (MUSCULAR + SPLAYED TALONED FEET LARGER THAN WATCHTOWER!) ----
+    const limbs = [];
+
+    function buildClawFootGrid() {
+      // Huge splayed 4-taloned foot (approx 16 x 8 x 18 dragon voxels = 8 x 4 x 9 world units!)
+      const g = new SubVoxelGrid(22, 14, 24, -11, -5, -10);
+      // Armored knuckle pad
+      g.fillEllipsoid(0, 1.2, 1.0, 4.8, 3.0, 5.2, 24);
+      g.fillBox(-3.5, 2.5, -1, 3.5, 4.2, 3.5, 26);
+      // 3 sweeping front talons + 1 rear dew-spur talon
+      const toes = [
+        [-4.5, -0.5, 5.5, -7.8, -2.6, 10.6],
+        [0.0, -0.5, 6.2, 0.0, -2.8, 12.6],
+        [4.5, -0.5, 5.5, 7.8, -2.6, 10.6],
+        [0.0, -0.4, -3.5, 0.0, -2.5, -8.8],
+      ];
+      for (const [ax, ay, az, bx, by, bz] of toes) {
+        // Muscular scaled toe
+        g.fillTaperedLine(0, 0.5, 0.5, ax, ay + 0.8, az, 2.2, 1.5, 23);
+        // Armor knuckle scute
+        g.fillEllipsoid(ax, ay + 1.2, az, 1.6, 1.5, 1.7, 25);
+        // Curved tarnished-gold/bronze razor talon
+        g.fillTaperedLine(ax, ay + 0.5, az, bx, by, bz, 1.35, 0.35, (x, y, z, t) => t > 0.4 ? 30 : 29);
+      }
+      return g;
+    }
+
+    const sharedFrontFootGeo = buildClawFootGrid().toMesh(DSCALE).geometry;
+    totalDragonVoxels += buildClawFootGrid().countVoxels() * 4;
+
+    function createLimb(isFront, side) {
+      const hip = new THREE.Group();
+      const parent = isFront ? chestGroup : pelvisGroup;
+      if (isFront) hip.position.set(side * 5.8, -0.4, 3.2);
+      else hip.position.set(side * 5.4, -0.5, -0.6);
+      parent.add(hip);
+
+      // Upper limb (humerus / muscular thigh)
+      const upperLen = isFront ? 9.2 : 9.8;
+      const ug = new SubVoxelGrid(16, 26, 18, -8, -22, -9);
+      ug.fillTaperedLine(0, 0, 0, side * 1.4, -upperLen / DSCALE * 0.5, isFront ? -1.5 : 2.2, isFront ? 4.8 : 5.4, 3.6, (x, y, z) => x * side > 2.2 ? 25 : 23);
+      ug.fillEllipsoid(0, 0, 0, 4.8, 4.8, 4.8, 23); // hip socket overlap
+      hip.add(buildDragonSegment(ug));
+
+      const knee = new THREE.Group();
+      knee.position.set(side * 0.7, -upperLen * 0.92, isFront ? -0.75 : 1.1);
+      hip.add(knee);
+
+      // Lower limb (forearm / armored shin with elbow spur!)
+      const lowerLen = isFront ? 9.4 : 10.0;
+      const lg = new SubVoxelGrid(14, 26, 16, -7, -22, -8);
+      lg.fillTaperedLine(0, 0, 0, 0, -lowerLen / DSCALE * 0.5, isFront ? 1.8 : -2.0, 3.6, 2.7, (x, y, z) => y > -6 ? 25 : 24);
+      lg.fillEllipsoid(0, 0, 0, 3.6, 3.6, 3.6, 25); // knee socket overlap
+      // Swept armor elbow/hock blade
+      lg.fillTaperedLine(side * 1.2, 0.5, isFront ? -1.8 : 1.8, side * 2.8, 4.8, isFront ? -5.6 : 5.4, 1.4, 0.35, (x, y, z, t) => t > 0.6 ? 30 : 26);
+      knee.add(buildDragonSegment(lg));
+
+      const ankle = new THREE.Group();
+      ankle.position.set(0, -lowerLen * 0.90, isFront ? 0.9 : -1.0);
+      knee.add(ankle);
+
+      const footMesh = new THREE.Mesh(sharedFrontFootGeo, dragonVoxelMat);
+      footMesh.position.y = 1.6; // seat splayed talons cleanly flush atop stone ledges
+      footMesh.castShadow = !isSoftwareGl;
+      footMesh.receiveShadow = !isSoftwareGl;
+      ankle.add(footMesh);
+
+      // Exact cliff anchor points in world space (front talons grip proudly atop the dark obsidian cliff rim!)
+      const anchor = isFront
+        ? new THREE.Vector3(side * 7.8, 17.6, 10.0)
+        : new THREE.Vector3(side * 9.0, 15.8, -6.2);
+
+      const limbObj = { hip, knee, ankle, upperLen, lowerLen, isFront, side, anchor, shiftOffset: new THREE.Vector3() };
+      limbs.push(limbObj);
+      return limbObj;
+    }
+
+    createLimb(true, -1);
+    createLimb(true, 1);
+    createLimb(false, -1);
+    createLimb(false, 1);
+
+    // ---- 6e. COLOSSAL MULTI-JOINTED WINGS (Wingspan >= 2.4x Body Length!) ----
+    const wings = [];
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 5.2, 4.8, 2.2);
+      chestGroup.add(shoulder);
+
+      // Upper Wing Arm (humerus)
+      const upperG = new SubVoxelGrid(24, 14, 18, side > 0 ? -4 : -20, -6, -9);
+      upperG.fillTaperedLine(0, 0, 0, side * 14, 3.0, -3.5, 4.2, 2.9, (x, y, z) => y > 1.8 ? 25 : 23);
+      upperG.fillEllipsoid(0, 0, 0, 4.5, 4.2, 4.2, 23); // socket overlap into thorax
+      // Inner trailing membrane attached to upper arm & flank
+      for (let t = 0; t <= 16; t++) {
+        const u = t / 16;
+        const x0 = side * lerp(1, 14, u);
+        const y0 = lerp(0, 3, u);
+        const z0 = lerp(-1, -3.5, u);
+        const len = lerp(12, 17, u);
+        for (let k = 1; k <= len; k++) {
+          const v = k / len;
+          const tear = hash3(Math.round(x0), k, side + 4) > 0.92 && v > 0.8;
+          if (tear) continue;
+          const isVein = (t % 5 === 0);
+          upperG.set(x0, y0 - v * 2.2, z0 - k * 0.52, isVein ? 35 : (v > 0.68 ? 34 : 32));
+        }
+      }
+      shoulder.add(buildDragonSegment(upperG));
+
+      const elbow = new THREE.Group();
+      elbow.position.set(side * 14 * DSCALE, 3.0 * DSCALE, -3.5 * DSCALE);
+      shoulder.add(elbow);
+
+      // Forearm (radius/ulna) leading out to colossal wrist knuckle
+      const foreG = new SubVoxelGrid(28, 16, 20, side > 0 ? -4 : -24, -6, -12);
+      foreG.fillTaperedLine(0, 0, 0, side * 19, 3.5, 2.5, 3.1, 2.3, (x, y, z) => y > 1.2 ? 26 : 24);
+      foreG.fillEllipsoid(0, 0, 0, 3.2, 3.0, 3.0, 25); // elbow overlap
+      foreG.fillTaperedLine(0, 0.5, 0, side * 19, 3.5, 2.5, 2.2, 1.5, 24);
+      // Secondary trailing wing membrane along forearm
+      for (let t = 0; t <= 20; t++) {
+        const u = t / 20;
+        const x0 = side * lerp(0, 19, u);
+        const y0 = lerp(0, 3.5, u);
+        const z0 = lerp(0, 2.5, u);
+        const span = Math.round(lerp(18, 22, u));
+        for (let k = 1; k <= span; k++) {
+          const v = k / span;
+          if (v > 0.85 && noise2(u * 6 + side, k * 0.4) > 0.72) continue; // battle tears!
+          const isVein = t % 6 === 0 && v < 0.85;
+          foreG.set(x0, y0 - v * 2.5, z0 - k * 0.48, isVein ? 35 : (k % 2 === 0 ? 33 : 32));
+        }
+      }
+      elbow.add(buildDragonSegment(foreG));
+
+      const wrist = new THREE.Group();
+      wrist.position.set(side * 19 * DSCALE, 3.5 * DSCALE, 2.5 * DSCALE);
+      elbow.add(wrist);
+
+      // Wrist knuckle + Hooked Bronze Thumb-Claw + 4 Curved Radiating Wing-Finger Spars + Tattered Membranes!
+      const wg = new SubVoxelGrid(68, 32, 64, side > 0 ? -4 : -64, -14, -52);
+      wg.fillEllipsoid(0, 0, 0, 2.9, 2.9, 2.9, 26);
+      // Hooked thumb-claw jutting forward-upward
+      wg.fillTaperedLine(0, 1.0, 1.2, side * 4.5, 6.2, 8.2, 1.55, 0.35, (x, y, z, t) => t > 0.35 ? 30 : 29);
+
+      // 4 Curved Wing-Finger Spars (massive wingspan!)
+      const spars = [
+        [side * 58, 7.5, -2.5],   // Finger 1 (outermost leading edge)
+        [side * 48, 2.0, -26.0],  // Finger 2
+        [side * 28, -4.0, -40.0], // Finger 3
+        [side * 8, -7.5, -45.0],  // Finger 4 (innermost)
+      ];
+      for (let s = 0; s < spars.length; s++) {
+        const [ex, ey, ez] = spars[s];
+        const mx = ex * 0.56, my = ey * 0.65 + 2.2, mz = ez * 0.52;
+        wg.fillTaperedLine(0, 0, 0, mx, my, mz, s === 0 ? 2.1 : 1.5, s === 0 ? 1.3 : 1.0, 24);
+        wg.fillTaperedLine(mx, my, mz, ex, ey, ez, s === 0 ? 1.3 : 1.0, 0.45, (x, y, z, t) => t > 0.85 ? 29 : 23);
+
+        // Stepped voxel membrane stretched between adjacent wing fingers with battle-tears & backlit veins!
+        if (s < spars.length - 1) {
+          const [ex2, ey2, ez2] = spars[s + 1];
+          const mx2 = ex2 * 0.56, my2 = ey2 * 0.65 + 2.2, mz2 = ez2 * 0.52;
+          const uSteps = 44;
+          for (let i = 0; i <= uSteps; i++) {
+            const u = i / uSteps;
+            const ax = u < 0.56 ? lerp(0, mx, u / 0.56) : lerp(mx, ex, (u - 0.56) / 0.44);
+            const ay = u < 0.56 ? lerp(0, my, u / 0.56) : lerp(my, ey, (u - 0.56) / 0.44);
+            const az = u < 0.56 ? lerp(0, mz, u / 0.56) : lerp(mz, ez, (u - 0.56) / 0.44);
+            const bx = u < 0.56 ? lerp(0, mx2, u / 0.56) : lerp(mx2, ex2, (u - 0.56) / 0.44);
+            const by = u < 0.56 ? lerp(0, my2, u / 0.56) : lerp(my2, ey2, (u - 0.56) / 0.44);
+            const bz = u < 0.56 ? lerp(0, mz2, u / 0.56) : lerp(mz2, ez2, (u - 0.56) / 0.44);
+            const vSteps = Math.max(8, Math.ceil(Math.hypot(bx - ax, by - ay, bz - az) * 1.15));
+            for (let j = 1; j < vSteps; j++) {
+              const v = j / vSteps;
+              // Scalloped bat-wing trailing cutout!
+              const scallop = Math.sin(v * Math.PI) * 0.24;
+              if (u > 0.78 + (1 - scallop) * 0.14) continue;
+              // Subtle weathered battle-tear hole near trailing edge
+              if (s === 1 && u > 0.62 && u < 0.78 && v > 0.42 && v < 0.58) continue;
+              const px = lerp(ax, bx, v);
+              const py = lerp(ay, by, v) - Math.sin(v * Math.PI) * 1.6;
+              const pz = lerp(az, bz, v);
+              const isVein = (Math.abs(u - 0.36) < 0.018 || Math.abs(u - 0.62) < 0.015) && v < 0.92;
+              const matId = isVein ? 35 : (v < 0.22 || v > 0.78 ? 34 : (Math.floor(u * 12 + v * 6) % 2 === 0 ? 32 : 33));
+              wg.set(px, py, pz, matId);
+              // Give inner half slight 2-voxel membrane thickness for rich AO & solid side reads
+              if (u < 0.45) wg.set(px, py - 0.6, pz, matId);
+            }
+          }
+        }
+      }
+      wrist.add(buildDragonSegment(wg));
+
+      wings.push({ shoulder, elbow, wrist, side });
+    }
+
+    // ---- 6f. SWEEPING 12-SEGMENT WHIP TAIL WITH OBSIDIAN & BRONZE SPADE BLADE ----
+    const TAIL_SEGS = 12;
+    const tailBones = [];
+    let tailParent = pelvisGroup;
+    for (let i = 0; i < TAIL_SEGS; i++) {
+      const t = i / (TAIL_SEGS - 1);
+      const tb = new THREE.Group();
+      if (i === 0) tb.position.set(0, -0.4, -4.6);
+      else tb.position.set(0, -0.05, -lerp(3.2, 2.0, t));
+      tailParent.add(tb);
+
+      const r = lerp(5.2, 1.35, Math.pow(t, 0.85));
+      const g = new SubVoxelGrid(24, 18, 22, -12, -8, -14);
+      g.fillEllipsoid(0, 0, -1.0, r, r * 0.9, 4.4, (x, y, z) => {
+        if (y < -r * 0.45) return (i % 2 === 0 ? 27 : 28);
+        return hash3(x, y, z) > 0.35 ? 23 : 24;
+      });
+      // Dorsal spines (sequentially ignitable from tail tip t=0.04 -> base t=0.32!)
+      const spineT = lerp(0.32, 0.04, t);
+      if (i < TAIL_SEGS - 1) {
+        g.fillTaperedLine(0, r * 0.65, -0.5, 0, r * 0.65 + lerp(5.2, 2.2, t), -3.2, lerp(1.4, 0.7, t), 0.35, (vx, vy, vz, st) => st > 0.72 ? 30 : 40);
+      } else {
+        // Ornate Obsidian-and-Bronze Spade Blade at the tip!
+        for (let z = -1; z >= -13; z--) {
+          const u = (-z - 1) / 12;
+          const halfW = Math.round(Math.sin(Math.pow(u, 0.68) * Math.PI) * 8.5);
+          for (let x = -halfW; x <= halfW; x++) {
+            const isRim = Math.abs(x) >= halfW - 1 || u > 0.86;
+            const isMid = Math.abs(x) <= 1;
+            g.set(x, 0, z, isRim ? 30 : (isMid ? 26 : 23));
+            if (isMid || (Math.abs(x) < halfW * 0.45 && u < 0.7)) g.set(x, 0.8, z, isMid ? 40 : 24);
+          }
+        }
+      }
+      tb.add(buildDragonSegment(g, spineT));
+      tailBones.push(tb);
+      tailParent = tb;
+    }
+
+    // =========================================================================
+    // 7. LIGHTING RIG, ATMOSPHERE SCRUBBER & BACKLIT VOXEL LIGHTNING BOLTS
+    // =========================================================================
+    const hemiLight = new THREE.HemisphereLight(0x5273a3, 0x1d2330, 0.85);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xaec8ea, 1.35);
+    keyLight.position.set(-24, 58, 34);
+    keyLight.castShadow = !isSoftwareGl;
+    if (!isSoftwareGl) {
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.left = -45;
+      keyLight.shadow.camera.right = 45;
+      keyLight.shadow.camera.top = 55;
+      keyLight.shadow.camera.bottom = -35;
+      keyLight.shadow.camera.near = 10;
+      keyLight.shadow.camera.far = 160;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.04;
+    }
+    scene.add(keyLight);
+
+    // Dramatic backlight rim (flashes cyan-white during cloud-to-spire lightning!)
+    const rimLight = new THREE.DirectionalLight(0x7ac7ff, 1.25);
+    rimLight.position.set(18, 42, -55);
+    scene.add(rimLight);
+
+    // Warm orange brazier point lights illuminating the dragon's wet dark talons!
+    const brazierLights = [];
+    for (let i = 0; i < Math.min(4, BRAZIER_POSITIONS.length); i++) {
+      const pl = new THREE.PointLight(0xff8c2b, 55, 32, 1.45);
+      pl.position.copy(BRAZIER_POSITIONS[i]);
+      scene.add(pl);
+      brazierLights.push({ light: pl, baseIntensity: i === 0 ? 68 : 48, phase: i * 1.9 });
+    }
+
+    // Atmosphere presets (smoothly scrubbed 0..100: Golden Break <-> Tempest Twilight <-> Midnight Storm <-> Storm Eclipse)
+    const ATMO_STOPS = [
+      { t: 0.00, name: 'Golden Break',     bg: 0x3b4d63, skyTop: 0x1e3554, skyMid: 0x4c6278, skyHor: 0xd99b52, cloudCol: 0x8f8274, fog: 0x6b6d75, fogD: 0.0030, hemiSky: 0xffd29d, hemiGnd: 0x3b3532, hemiI: 1.05, keyCol: 0xffcf87, keyI: 2.35, rimCol: 0xffe2ad, rimI: 1.25, exp: 1.15 },
+      { t: 0.38, name: 'Tempest Twilight', bg: 0x0d1a30, skyTop: 0x081122, skyMid: 0x15294a, skyHor: 0x2b4a70, cloudCol: 0x3d516e, fog: 0x152642, fogD: 0.0038, hemiSky: 0x688ec4, hemiGnd: 0x1b212e, hemiI: 0.88, keyCol: 0xb2d0f2, keyI: 1.55, rimCol: 0x76caff, rimI: 1.65, exp: 1.14 },
+      { t: 0.72, name: 'Midnight Storm',   bg: 0x060b16, skyTop: 0x040710, skyMid: 0x0c172b, skyHor: 0x1c314f, cloudCol: 0x26354d, fog: 0x0c1424, fogD: 0.0046, hemiSky: 0x3b5882, hemiGnd: 0x0d111a, hemiI: 0.65, keyCol: 0x7497c4, keyI: 0.95, rimCol: 0x5cc0ff, rimI: 1.75, exp: 1.08 },
+      { t: 1.00, name: 'Storm Eclipse',    bg: 0x03050a, skyTop: 0x020308, skyMid: 0x070d1a, skyHor: 0x162238, cloudCol: 0x1a2233, fog: 0x070a14, fogD: 0.0054, hemiSky: 0x2c3c5c, hemiGnd: 0x090a10, hemiI: 0.45, keyCol: 0x587299, keyI: 0.60, rimCol: 0x80d8ff, rimI: 2.00, exp: 1.02 },
+    ];
+    let currentAtmoVal = 0.38;
+    let targetAtmoVal = 0.38;
+
+    function applyAtmosphere(t) {
+      let a = ATMO_STOPS[0], b = ATMO_STOPS[ATMO_STOPS.length - 1];
+      for (let i = 0; i < ATMO_STOPS.length - 1; i++) {
+        if (t >= ATMO_STOPS[i].t && t <= ATMO_STOPS[i + 1].t) {
+          a = ATMO_STOPS[i]; b = ATMO_STOPS[i + 1]; break;
+        }
+      }
+      const f = a === b ? 0 : (t - a.t) / (b.t - a.t);
+      scene.background.setHex(a.bg).lerp(_color.setHex(b.bg), f);
+      skyUniforms.uTopColor.value.setHex(a.skyTop).lerp(_color.setHex(b.skyTop), f);
+      skyUniforms.uMidColor.value.setHex(a.skyMid).lerp(_color.setHex(b.skyMid), f);
+      skyUniforms.uHorizonColor.value.setHex(a.skyHor).lerp(_color.setHex(b.skyHor), f);
+      cloudMat.color.setHex(a.cloudCol).lerp(_color.setHex(b.cloudCol), f);
+      scene.fog.color.setHex(a.fog).lerp(_color.setHex(b.fog), f);
+      scene.fog.density = lerp(a.fogD, b.fogD, f);
+      hemiLight.color.setHex(a.hemiSky).lerp(_color.setHex(b.hemiSky), f);
+      hemiLight.groundColor.setHex(a.hemiGnd).lerp(_color.setHex(b.hemiGnd), f);
+      hemiLight.intensity = lerp(a.hemiI, b.hemiI, f);
+      keyLight.color.setHex(a.keyCol).lerp(_color.setHex(b.keyCol), f);
+      keyLight.intensity = lerp(a.keyI, b.keyI, f);
+      rimLight.color.setHex(a.rimCol).lerp(_color.setHex(b.rimCol), f);
+      rimLight.userData.baseIntensity = lerp(a.rimI, b.rimI, f);
+      renderer.toneMappingExposure = lerp(a.exp, b.exp, f);
+    }
+    applyAtmosphere(0.38);
+
+    // Blocky Voxel Lightning Bolts (100% voxel purity — crisp glowing stepped segments!)
+    const boltGroup = new THREE.Group();
+    scene.add(boltGroup);
+    const boltMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.96 });
+    const boltSecondaryMat = new THREE.MeshBasicMaterial({ color: 0x72dbff, transparent: true, opacity: 0.85 });
+
+    function clearBoltGroup(grp) {
+      while (grp.children.length > 0) {
+        const c = grp.children.pop();
+        if (c.geometry && c.geometry !== unitCubeGeo) c.geometry.dispose();
+      }
+    }
+
+    function buildVoxelLightningArc(grp, start, end, thickness, jitter, branches, mat) {
+      const steps = Math.max(8, Math.round(start.distanceTo(end) / 2.2));
+      const pts = [start.clone()];
+      for (let i = 1; i < steps; i++) {
+        const u = i / steps;
+        const p = _vA.copy(start).lerp(end, u);
+        p.x += (Math.random() - 0.5) * jitter;
+        p.y += (Math.random() - 0.5) * jitter * 0.4;
+        p.z += (Math.random() - 0.5) * jitter;
+        pts.push(p.clone());
+      }
+      pts.push(end.clone());
+
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const seg = new THREE.Mesh(unitCubeGeo, mat);
+        const len = a.distanceTo(b);
+        seg.position.copy(a).add(b).multiplyScalar(0.5);
+        seg.lookAt(b);
+        seg.scale.set(thickness, thickness, len + thickness * 0.4);
+        grp.add(seg);
+
+        if (branches > 0 && Math.random() < 0.28 && i > 1 && i < pts.length - 2) {
+          const bEnd = b.clone().add(new THREE.Vector3((Math.random() - 0.5) * 18, -lerp(8, 22, Math.random()), (Math.random() - 0.5) * 12));
+          buildVoxelLightningArc(grp, b, bEnd, thickness * 0.52, jitter * 0.55, 0, boltSecondaryMat);
+        }
+      }
+    }
+
+    let nextLightningTimer = 2.6;
+    let lightningFlash = 0;
+    const beamBoltGroup = new THREE.Group();
+    scene.add(beamBoltGroup);
+    const beamImpactLight = new THREE.PointLight(0x6fe8ff, 0, 48, 1.3);
+    scene.add(beamImpactLight);
+
+    // =========================================================================
+    // 8. COUPLED SPATIAL MONSTER ACOUSTICS (WEB AUDIO API — ZERO AUDIO FILES)
+    // =========================================================================
+    const audio = {
+      ctx: null,
+      master: null,
+      compressor: null,
+      noiseBuf: null,
+      muted: true,
+      windGain: null,
+      windFilter: null,
+      beamGain: null,
+      beamOsc: null,
+      lastBreathDir: 0,
+      lastSpineIdx: -1,
+      unlock() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+          return;
+        }
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          const ctx = new AC();
+          this.ctx = ctx;
+
+          const comp = ctx.createDynamicsCompressor();
+          comp.threshold.value = -16;
+          comp.knee.value = 18;
+          comp.ratio.value = 6;
+          comp.attack.value = 0.008;
+          comp.release.value = 0.18;
+
+          const master = ctx.createGain();
+          master.gain.value = this.muted ? 0 : 0.72;
+          comp.connect(master);
+          master.connect(ctx.destination);
+          this.compressor = comp;
+          this.master = master;
+
+          // 3-second noise buffer for rain, wind, breath, thunder & debris
+          const sr = ctx.sampleRate;
+          const buf = ctx.createBuffer(1, sr * 3, sr);
+          const d = buf.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < d.length; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.997 * b0 + w * 0.029;
+            b1 = 0.985 * b1 + w * 0.032;
+            b2 = 0.950 * b2 + w * 0.048;
+            d[i] = clamp((b0 + b1 + b2 + w * 0.18) * 1.4, -1, 1);
+          }
+          this.noiseBuf = buf;
+
+          // Ambient storm wind & rain bed
+          const windSrc = ctx.createBufferSource();
+          windSrc.buffer = buf;
+          windSrc.loop = true;
+          const windFilter = ctx.createBiquadFilter();
+          windFilter.type = 'bandpass';
+          windFilter.frequency.value = 340;
+          windFilter.Q.value = 0.65;
+          const windGain = ctx.createGain();
+          windGain.gain.value = 0.16;
+          windSrc.connect(windFilter);
+          windFilter.connect(windGain);
+          windGain.connect(comp);
+          windSrc.start();
+          this.windFilter = windFilter;
+          this.windGain = windGain;
+        } catch {
+          // Graceful audio skip
+        }
+      },
+      setMuted(m) {
+        this.muted = m;
+        if (this.master && this.ctx) {
+          this.master.gain.setTargetAtTime(m ? 0 : 0.72, this.ctx.currentTime, 0.04);
+        }
+      },
+      playBreath(isInhale) {
+        if (this.muted || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(isInhale ? 160 : 280, now);
+        filt.frequency.exponentialRampToValueAtTime(isInhale ? 340 : 110, now + 1.4);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(isInhale ? 0.09 : 0.13, now + 0.55);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.75);
+        src.connect(filt); filt.connect(g); g.connect(this.compressor);
+        src.start(now); src.stop(now + 1.85);
+      },
+      playWingClap(strength = 1.0) {
+        if (this.muted || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        // Sub-bass air-displacement thump
+        const osc = this.ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(92, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.42);
+        const og = this.ctx.createGain();
+        og.gain.setValueAtTime(0.001, now);
+        og.gain.linearRampToValueAtTime(clamp(0.45 * strength, 0, 0.65), now + 0.04);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        osc.connect(og); og.connect(this.compressor);
+        osc.start(now); osc.stop(now + 0.52);
+
+        // Heavy air whoosh burst
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(260, now);
+        filt.frequency.exponentialRampToValueAtTime(95, now + 0.5);
+        filt.Q.value = 0.8;
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.001, now);
+        ng.gain.linearRampToValueAtTime(clamp(0.38 * strength, 0, 0.55), now + 0.06);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+        src.connect(filt); filt.connect(ng); ng.connect(this.compressor);
+        src.start(now); src.stop(now + 0.6);
+      },
+      playStoneImpact(vol = 0.35) {
+        if (this.muted || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(420, now);
+        filt.frequency.exponentialRampToValueAtTime(90, now + 0.38);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(clamp(vol, 0.05, 0.55), now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        src.connect(filt); filt.connect(g); g.connect(this.compressor);
+        src.start(now); src.stop(now + 0.45);
+      },
+      playDebrisClatter() {
+        if (this.muted || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.value = lerp(900, 2200, Math.random());
+        filt.Q.value = 3.2;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.09, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+        src.connect(filt); filt.connect(g); g.connect(this.compressor);
+        src.start(now, Math.random() * 1.5); src.stop(now + 0.085);
+      },
+      playThunder(delaySec = 0.55) {
+        if (this.muted || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime + delaySec;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(340, now);
+        filt.frequency.exponentialRampToValueAtTime(62, now + 2.4);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.42, now + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.08, now + 0.9);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 2.65);
+        src.connect(filt); filt.connect(g); g.connect(this.compressor);
+        src.start(now); src.stop(now + 2.75);
+      },
+      playSpinePing(t) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        const freq = 140 * Math.pow(3.4, clamp(t, 0, 1));
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + 0.14);
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.value = freq * 2.1;
+        filt.Q.value = 4.5;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.11, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(filt); filt.connect(g); g.connect(this.compressor);
+        osc.start(now); osc.stop(now + 0.22);
+      },
+      playRoar() {
+        if (this.muted || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        // Multi-layer formant-filtered growl + sub-bass + metallic screech + canyon delay echo
+        const delay = this.ctx.createDelay(1.0);
+        delay.delayTime.value = 0.29;
+        const fb = this.ctx.createGain();
+        fb.gain.value = 0.34;
+        delay.connect(fb); fb.connect(delay);
+        delay.connect(this.compressor);
+
+        // Layer 1: sub-bass vocal cord sawtooth
+        const sub = this.ctx.createOscillator();
+        sub.type = 'sawtooth';
+        sub.frequency.setValueAtTime(98, now);
+        sub.frequency.exponentialRampToValueAtTime(142, now + 0.35);
+        sub.frequency.exponentialRampToValueAtTime(48, now + 2.3);
+        const sf = this.ctx.createBiquadFilter();
+        sf.type = 'lowpass';
+        sf.frequency.setValueAtTime(520, now);
+        sf.frequency.exponentialRampToValueAtTime(220, now + 2.3);
+        const sg = this.ctx.createGain();
+        sg.gain.setValueAtTime(0.001, now);
+        sg.gain.linearRampToValueAtTime(0.32, now + 0.18);
+        sg.gain.exponentialRampToValueAtTime(0.001, now + 2.4);
+        sub.connect(sf); sf.connect(sg); sg.connect(this.compressor); sg.connect(delay);
+        sub.start(now); sub.stop(now + 2.5);
+
+        // Layer 2: screaming formant breath
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const f1 = this.ctx.createBiquadFilter();
+        f1.type = 'bandpass';
+        f1.frequency.setValueAtTime(580, now);
+        f1.frequency.linearRampToValueAtTime(1080, now + 0.45);
+        f1.frequency.exponentialRampToValueAtTime(340, now + 2.2);
+        f1.Q.value = 2.4;
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.001, now);
+        ng.gain.linearRampToValueAtTime(0.45, now + 0.16);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 2.35);
+        src.connect(f1); f1.connect(ng); ng.connect(this.compressor); ng.connect(delay);
+        src.start(now); src.stop(now + 2.5);
+      },
+      playBeamFire() {
+        if (this.muted || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(1400, now);
+        hp.frequency.exponentialRampToValueAtTime(480, now + 1.45);
+        hp.Q.value = 1.6;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.46, now + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+        src.connect(hp); hp.connect(g); g.connect(this.compressor);
+        src.start(now); src.stop(now + 1.65);
+
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(58, now + 1.3);
+        const og = this.ctx.createGain();
+        og.gain.setValueAtTime(0.001, now);
+        og.gain.linearRampToValueAtTime(0.24, now + 0.06);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+        osc.connect(og); og.connect(this.compressor);
+        osc.start(now); osc.stop(now + 1.5);
+      },
+    };
+
+    // =========================================================================
+    // 9. WIND DOWNWASH IMPULSES & VOXEL DESTRUCTION ENGINE
+    // =========================================================================
+    const windImpulses = []; // { origin: Vector3, radius, strength, age, maxAge }
+    function injectWindImpulse(origin, radius, strength, maxAge = 1.2) {
+      windImpulses.push({ origin: origin.clone(), radius, strength, age: 0, maxAge });
+    }
+
+    function carveVoxelCrater(hitPoint, radius = 3.9) {
+      const cx = Math.floor(hitPoint.x), cy = Math.floor(hitPoint.y), cz = Math.floor(hitPoint.z);
+      const rInt = Math.ceil(radius + 1.6);
+      const dirtyChunks = new Set();
+      let destroyedCount = 0;
+
+      for (let dy = -rInt; dy <= rInt; dy++) {
+        for (let dz = -rInt; dz <= rInt; dz++) {
+          for (let dx = -rInt; dx <= rInt; dx++) {
+            const x = cx + dx, y = cy + dy, z = cz + dz;
+            const id = getWorldVoxel(x, y, z);
+            if (!id) continue;
+            const dist = Math.hypot(dx, dy, dz);
+            const jag = (hash3(x, y, z) - 0.5) * 1.35;
+            if (dist <= radius + jag) {
+              setWorldVoxel(x, y, z, 0, true);
+              destroyedCount++;
+              for (const k of markChunkAreaDirty(x, y, z)) dirtyChunks.add(k);
+              // Launch matching colored bouncing debris brick!
+              if (destroyedCount % 2 === 0 && PALETTE[id]) {
+                const out = _vD.set(dx, dy + 0.9, dz).normalize();
+                const spd = lerp(10, 26, Math.random());
+                spawnDebrisBrick(
+                  x + 0.5, y + 0.5, z + 0.5,
+                  out.x * spd + (Math.random() - 0.5) * 8,
+                  out.y * spd + Math.random() * 8,
+                  out.z * spd + (Math.random() - 0.5) * 8,
+                  PALETTE[id][0],
+                  lerp(0.6, 1.05, Math.random())
+                );
+              }
+            } else if (dist <= radius + 1.5 + jag) {
+              // Glaze crater rim into cooling incandescent -> violet -> charred dark fulgurite!
+              const vk = voxKey(x, y, z);
+              fulguriteHeat.set(vk, { x, y, z, heat: lerp(0.88, 1.0, Math.random()) });
+              heatDirty = true;
+              for (const k of markChunkAreaDirty(x, y, z)) dirtyChunks.add(k);
+            }
+          }
+        }
+      }
+
+      if (destroyedCount > 0) {
+        craterCount++;
+        document.body.dataset.craters = String(craterCount);
+        updateRebuildButton();
+        for (const k of dirtyChunks) {
+          const [ccx, ccy, ccz] = k.split(',').map(Number);
+          rebuildChunkMesh(ccx, ccy, ccz);
+        }
+        // Burst glowing voxel sparks & violet smoke cubes
+        for (let i = 0; i < 28; i++) {
+          const col = i < 12 ? 0xd9f8ff : (i < 20 ? 0xa78bfa : 0x3b4454);
+          spawnFxCube(
+            hitPoint.x, hitPoint.y + 0.5, hitPoint.z,
+            (Math.random() - 0.5) * 24,
+            lerp(6, 22, Math.random()),
+            (Math.random() - 0.5) * 24,
+            col,
+            i < 16 ? 0.55 : 1.15,
+            i < 16 ? 0.85 : 1.9,
+            i < 16 ? 0 : 1.1,
+            i < 16 ? -26 : -2
+          );
+        }
+        injectWindImpulse(hitPoint, 28, 34, 1.1);
+        cameraTrauma = Math.min(1, cameraTrauma + 0.65);
+        audio.playStoneImpact(0.5);
+      }
+    }
+
+    function rebuildSpire() {
+      if (savedVoxels.size === 0 && craterCount === 0) return;
+      const dirty = new Set();
+      for (const [vk, origId] of savedVoxels.entries()) {
+        const [x, y, z] = vk.split(',').map(Number);
+        setWorldVoxel(x, y, z, origId, false);
+        for (const k of markChunkAreaDirty(x, y, z)) dirty.add(k);
+      }
+      for (const h of fulguriteHeat.values()) {
+        for (const k of markChunkAreaDirty(h.x, h.y, h.z)) dirty.add(k);
+      }
+      savedVoxels.clear();
+      fulguriteHeat.clear();
+      heatDirty = false;
+      craterCount = 0;
+      document.body.dataset.craters = '0';
+      for (const k of dirty) {
+        const [ccx, ccy, ccz] = k.split(',').map(Number);
+        rebuildChunkMesh(ccx, ccy, ccz);
+      }
+      updateRebuildButton();
+      audio.playStoneImpact(0.28);
+    }
+
+    // =========================================================================
+    // 10. DRAGON STATE MACHINE, IK CLAW ANCHORING, GAZE TRACKING & FLIGHT
+    // =========================================================================
+    const STATES = ['sentinel', 'roar', 'beam', 'flight'];
+    const STATE_LABELS = { sentinel: 'Sentinel', roar: 'Roar', beam: 'Storm Beam', flight: 'Flight' };
+
+    let dragonState = 'sentinel';
+    let stateTime = 0;
+    let breathPhase = 0;
+    let cameraTrauma = 0;
+
+    // Beam destruction state
+    const beamTarget = new THREE.Vector3(-17, 15, 17); // Default: upper watchtower!
+    let beamHasCarved = false;
+    let beamPendingClick = false;
+    let lastWingDown = false;
+
+    // Cursor NDC for subtle live eye & head gaze tracking
+    const cursorNdc = new THREE.Vector2(0, 0);
+    window.addEventListener('pointermove', (e) => {
+      cursorNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      cursorNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    });
+
+    // Raycaster for clicking exact voxel terrain/watchtower in Storm Beam mode
+    const raycaster = new THREE.Raycaster();
+    let pointerDownPos = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      audio.unlock();
+      pointerDownPos.x = e.clientX;
+      pointerDownPos.y = e.clientY;
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (dragonState !== 'beam') return;
+      if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+      raycaster.setFromCamera(cursorNdc, camera);
+      const meshes = Array.from(worldChunkMeshes.values());
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (hits.length > 0) {
+        beamTarget.copy(hits[0].point);
+        stateTime = 0;
+        beamHasCarved = false;
+        audio.lastSpineIdx = -1;
+      }
+    });
+
+    // Analytic 2-bone IK solver keeping splayed claws locked firmly on exact stone ledges while body breathes!
+    function solveLimbIK(limb, targetWorld) {
+      const parentWorld = _vA;
+      limb.hip.parent.getWorldPosition(parentWorld);
+      const hipLocal = limb.hip.position;
+      // Convert targetWorld into parent's local space
+      const targetLocal = _vB.copy(targetWorld);
+      limb.hip.parent.worldToLocal(targetLocal);
+      const diff = _vC.subVectors(targetLocal, hipLocal);
+      const dist = clamp(diff.length(), 1.8, limb.upperLen + limb.lowerLen - 0.15);
+
+      const a = limb.upperLen, b = limb.lowerLen;
+      const cosKnee = clamp((a * a + b * b - dist * dist) / (2 * a * b), -1, 1);
+      const kneeAngle = Math.PI - Math.acos(cosKnee);
+      const cosHip = clamp((a * a + dist * dist - b * b) / (2 * a * dist), -1, 1);
+      const hipBend = Math.acos(cosHip);
+
+      // Pitch toward target in YZ plane with subtle lateral splay
+      const yaw = Math.atan2(diff.x, Math.max(2.0, -diff.y));
+      const basePitch = Math.atan2(diff.z, Math.max(0.5, -diff.y));
+
+      if (limb.isFront) {
+        limb.hip.rotation.set(-basePitch - hipBend * 0.55, 0, yaw * 0.55);
+        limb.knee.rotation.set(kneeAngle * 0.85, 0, 0);
+        limb.ankle.rotation.set(-(limb.hip.rotation.x + limb.knee.rotation.x) * 0.82, limb.side * -0.18, -limb.hip.rotation.z * 0.6);
+      } else {
+        limb.hip.rotation.set(-basePitch + hipBend * 0.65, 0, yaw * 0.55);
+        limb.knee.rotation.set(-kneeAngle * 0.9, 0, 0);
+        limb.ankle.rotation.set(-(limb.hip.rotation.x + limb.knee.rotation.x) * 0.85, limb.side * -0.22, -limb.hip.rotation.z * 0.6);
+      }
+    }
+
+    // Smooth blend weights for seamless transitions (never snapped!)
+    const blend = { roar: 0, beam: 0, flight: 0 };
+
+    function setDragonState(nextState) {
+      if (!STATES.includes(nextState)) return;
+      audio.unlock();
+      dragonState = nextState;
+      stateTime = 0;
+      beamHasCarved = false;
+      audio.lastSpineIdx = -1;
+      document.body.dataset.state = nextState;
+      viewportEl.classList.toggle('beam-aim', nextState === 'beam');
+      document.getElementById('stateLabel').textContent = STATE_LABELS[nextState];
+      document.querySelectorAll('[data-state-btn]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.stateBtn === nextState ? 'true' : 'false');
+      });
+      if (nextState === 'beam' && !beamPendingClick) {
+        // Aim at watchtower top if intact, else pick dramatic front spire target
+        beamTarget.set(-17, 14.5, 17);
+      }
+      if (nextState === 'flight') {
+        audio.playWingClap(1.0);
+        audio.playStoneImpact(0.32);
+        injectWindImpulse(dragonRoot.position, 40, 32, 1.3);
+      }
+    }
+
+    // =========================================================================
+    // 11. CAMERA PRESET CHOREOGRAPHY (SMOOTH EXPONENTIAL DAMPING)
+    // =========================================================================
+    const CAMERA_PRESETS = [
+      { name: 'Colossal Low-Angle', pos: [42, 21, 90],  target: [-1, 26, 2] },
+      { name: 'Jaw & Eye Macro',    pos: [-13, 30, 34], target: [0, 29, 13] },
+      { name: 'Wingspan Aerial',    pos: [68, 56, 82],  target: [0, 23, 0] },
+      { name: 'Watchtower Scale',   pos: [-29, 14, 38], target: [-6, 19, 10] },
+      { name: 'Orbit Reset',        pos: [-42, 24, 82], target: [0, 24, 2] },
+    ];
+    let camPresetIdx = 0;
+    let camTransitionActive = false;
+    const camGoalPos = new THREE.Vector3(...CAMERA_PRESETS[0].pos);
+    const camGoalTarget = new THREE.Vector3(...CAMERA_PRESETS[0].target);
+
+    // Apply initial hero framing directly
+    camera.position.copy(camGoalPos);
+    controls.target.copy(camGoalTarget);
+    controls.update();
+
+    controls.addEventListener('start', () => {
+      camTransitionActive = false;
+    });
+
+    function cycleCameraPreset() {
+      camPresetIdx = (camPresetIdx + 1) % CAMERA_PRESETS.length;
+      const p = CAMERA_PRESETS[camPresetIdx];
+      camGoalPos.set(...p.pos);
+      camGoalTarget.set(...p.target);
+      camTransitionActive = true;
+      document.getElementById('camLabel').textContent = p.name;
+      document.getElementById('camIndex').textContent = `${camPresetIdx + 1} / ${CAMERA_PRESETS.length}`;
+    }
+
+    // =========================================================================
+    // 12. MAIN SIMULATION & RENDER LOOP (GPU 60fps / SOFTWARE-WEBGL afterDraw)
+    // =========================================================================
+    let lastTs = performance.now();
+    let elapsed = 0;
+    let frameId = 0;
+
+    function updateDragon(dt) {
+      stateTime += dt;
+      const k = 1 - Math.exp(-3.4 * dt);
+      blend.roar = lerp(blend.roar, dragonState === 'roar' ? 1 : 0, k);
+      blend.beam = lerp(blend.beam, dragonState === 'beam' ? 1 : 0, k);
+      blend.flight = lerp(blend.flight, dragonState === 'flight' ? 1 : 0, 1 - Math.exp(-2.6 * dt));
+
+      // Coupled deep giant ribcage breathing
+      const breathRate = lerp(1.05, 1.9, Math.max(blend.roar, blend.flight * 0.7));
+      breathPhase += dt * breathRate;
+      const breath = Math.sin(breathPhase);
+      const breathDir = Math.cos(breathPhase) > 0 ? 1 : -1;
+      if (breathDir !== audio.lastBreathDir && blend.flight < 0.5 && dragonState !== 'roar') {
+        audio.lastBreathDir = breathDir;
+        audio.playBreath(breathDir > 0);
+      }
+
+      // Trigger Roar shockwave & vocal roar once at peak rear-up
+      if (dragonState === 'roar' && stateTime > 0.52 && stateTime - dt <= 0.52) {
+        audio.playRoar();
+        shockwave.active = true;
+        shockwave.age = 0;
+        headGroup.getWorldPosition(shockwave.origin);
+        injectWindImpulse(shockwave.origin, 54, 48, 1.45);
+        cameraTrauma = Math.min(1, cameraTrauma + 0.55);
+      }
+
+      // Storm-Lance Beam sequence: tail tip -> back -> neck -> chest -> open throat -> BLAST!
+      let chargeWavePos = -0.35;
+      let stormGlow = 0;
+      let beamFiring = false;
+      if (dragonState === 'beam') {
+        if (stateTime < 1.35) {
+          const p = stateTime / 1.35;
+          chargeWavePos = lerp(0.0, 1.05, p);
+          stormGlow = smoothstep(0.0, 0.25, p);
+          const spIdx = Math.floor(p * 10);
+          if (spIdx !== audio.lastSpineIdx && spIdx < 10) {
+            audio.lastSpineIdx = spIdx;
+            audio.playSpinePing(p);
+          }
+        } else if (stateTime < 2.85) {
+          chargeWavePos = 1.05;
+          stormGlow = 1.0;
+          beamFiring = true;
+          if (!beamHasCarved) {
+            beamHasCarved = true;
+            audio.playBeamFire();
+            carveVoxelCrater(beamTarget, 4.1);
+            // Secondary strike offset slightly on the citadel/bridge
+            const sec = beamTarget.clone().add(new THREE.Vector3(2.8, -1.2, -1.5));
+            setTimeout(() => { if (dragonState === 'beam') carveVoxelCrater(sec, 2.5); }, 380);
+          }
+        } else if (stateTime < 3.6) {
+          stormGlow = lerp(1.0, 0.0, (stateTime - 2.85) / 0.75);
+          chargeWavePos = 1.05;
+        } else {
+          // Return seamlessly to Sentinel stance after completing the Storm-Lance blast
+          setDragonState('sentinel');
+        }
+      }
+
+      sharedUniforms.uChargePos.value = chargeWavePos;
+      sharedUniforms.uStormCharge.value = lerp(sharedUniforms.uStormCharge.value, stormGlow + blend.roar * 0.48, 1 - Math.exp(-8 * dt));
+      sharedUniforms.uBreathGlow.value = 0.22 + (breath * 0.5 + 0.5) * 0.45 + blend.roar * 0.75;
+
+      // Body root positioning: perched vs roaring rear-up vs majestic banking figure-eight flight!
+      const perchedY = 17.5 + breath * 0.28 + blend.roar * 2.8;
+      const perchedZ = -blend.roar * 2.1;
+
+      if (blend.flight > 0.02) {
+        const ft = stateTime;
+        const orbitX = Math.sin(ft * 0.42) * 38;
+        const orbitZ = Math.sin(ft * 0.84) * 20;
+        const orbitY = 38 + Math.sin(ft * 0.84 + 0.6) * 6.5;
+        dragonRoot.position.lerp(_vE.set(orbitX, orbitY, orbitZ), blend.flight);
+        const dx = Math.cos(ft * 0.42) * 38 * 0.42;
+        const dz = Math.cos(ft * 0.84) * 20 * 0.84;
+        const heading = Math.atan2(dx, dz);
+        const bank = -Math.sin(ft * 0.84) * 0.42 * blend.flight;
+        _qA.setFromEuler(new THREE.Euler(0.08 * blend.flight, heading, bank, 'YXZ'));
+        dragonRoot.quaternion.slerp(_qA, 1 - Math.exp(-5 * dt));
+      } else {
+        dragonRoot.position.set(0, perchedY, perchedZ);
+        dragonRoot.quaternion.slerp(_qA.identity(), 1 - Math.exp(-6 * dt));
+      }
+
+      // Pelvis & Chest articulation
+      pelvisGroup.rotation.x = -blend.roar * 0.34 - blend.beam * 0.08;
+      chestGroup.rotation.x = -blend.roar * 0.36 + blend.beam * 0.14 + breath * 0.035;
+      chestGroup.scale.set(1 + breath * 0.026 + blend.roar * 0.05, 1 + breath * 0.024 + blend.roar * 0.04, 1);
+
+      // Rib-armor plates flare open dramatically on deep breaths, Roar & Storm Beam!
+      const ribFlare = 0.02 + (breath * 0.5 + 0.5) * 0.08 + blend.roar * 0.28 + sharedUniforms.uStormCharge.value * 0.22;
+      for (const r of ribPlates) {
+        r.group.rotation.y = r.side * ribFlare;
+        r.group.position.x = r.side * (2.8 + ribFlare * 0.65);
+      }
+
+      // Neck serpentine travelling wave + Roar skyward arch + Beam aim + cursor gaze tracking
+      const lookYaw = clamp(cursorNdc.x * 0.42, -0.45, 0.45) * (1 - blend.roar * 0.85) * (1 - blend.beam * 0.9);
+      const lookPitch = clamp(-cursorNdc.y * 0.24, -0.25, 0.28) * (1 - blend.roar * 0.85) * (1 - blend.beam * 0.9);
+
+      let beamYaw = 0, beamPitch = 0;
+      if (blend.beam > 0.05) {
+        const dirToTarget = _vC.copy(beamTarget).sub(new THREE.Vector3(0, 26, 8));
+        beamYaw = clamp(Math.atan2(dirToTarget.x, Math.max(4, dirToTarget.z)), -0.75, 0.75);
+        beamPitch = clamp(-Math.atan2(dirToTarget.y, Math.hypot(dirToTarget.x, dirToTarget.z)), -0.45, 0.75);
+      }
+
+      for (let i = 0; i < neckBones.length; i++) {
+        const t = i / (neckBones.length - 1);
+        const wave = Math.sin(elapsed * 1.45 - i * 0.52) * 0.042 * (1 - blend.roar * 0.4);
+        // Heroic S-curve: sweeps gracefully up from chest then arches forward gazing over the watchtower!
+        const sCurve = lerp(-0.14, 0.17, t);
+        const roarPitch = lerp(-0.22, -0.06, t) * blend.roar;
+        const beamP = beamPitch * 0.12 * blend.beam;
+        neckBones[i].rotation.x = sCurve + roarPitch + beamP + wave * 0.5 + lookPitch * 0.10;
+        neckBones[i].rotation.y = Math.sin(elapsed * 0.72 - i * 0.45) * 0.045 + lookYaw * 0.12 + beamYaw * 0.11 * blend.beam;
+        neckBones[i].rotation.z = wave * 0.22;
+      }
+
+      // Head & Jaw articulation (menacing downward gaze in Sentinel, throws skyward in Roar!)
+      headGroup.rotation.x = lerp(0.16, -0.58, blend.roar) + beamPitch * 0.28 * blend.beam + lookPitch * 0.40;
+      headGroup.rotation.y = lookYaw * 0.45 + beamYaw * 0.25 * blend.beam;
+      const jawOpen = 0.06 + (breath * 0.5 + 0.5) * 0.04 + blend.roar * 0.62 + (dragonState === 'beam' ? clamp(stateTime / 0.8, 0, 1) * 0.52 : 0);
+      jawGroup.rotation.x = jawOpen;
+      mouthGlowLight.intensity = sharedUniforms.uStormCharge.value * 95 + blend.roar * 24;
+
+      // Live tracking iris voxels inside eye sockets!
+      for (const eye of eyeIrisMeshes) {
+        eye.mesh.position.x = eye.baseX + cursorNdc.x * 0.16;
+        eye.mesh.position.y = eye.baseY + cursorNdc.y * 0.12;
+      }
+
+      // Jaw steam puffs during heavy breathing exhales!
+      if (breathDir < 0 && Math.random() < dt * 4.5 && blend.flight < 0.3 && !beamFiring) {
+        headGroup.getWorldPosition(_vD);
+        _vD.z += 2.2; _vD.y -= 1.0;
+        spawnFxCube(
+          _vD.x + (Math.random() - 0.5) * 1.4, _vD.y, _vD.z,
+          (Math.random() - 0.5) * 3.0 + 1.5, 2.2 + Math.random() * 1.5, 3.0 + Math.random() * 2,
+          0xcde2f2, 0.45, 1.35, 0.85, 0.5
+        );
+      }
+
+      // Colossal Multi-Jointed Wing Kinematics (realistic downstroke-curl & upstroke-fold!)
+      const flapSpeed = lerp(0.85, 2.85, blend.flight);
+      const flapPhase = elapsed * flapSpeed;
+      const wingDown = Math.sin(flapPhase);
+      const isDownNow = wingDown < -0.55;
+      if (blend.flight > 0.45 && isDownNow && !lastWingDown) {
+        audio.playWingClap(1.0);
+        injectWindImpulse(dragonRoot.position, 52, 42, 1.25);
+      }
+      lastWingDown = isDownNow;
+
+      for (const w of wings) {
+        const s = w.side;
+        // Downstroke broad sweep vs upstroke folded aerodynamic recovery
+        const upFold = Math.max(0, Math.cos(flapPhase));
+        const perchedShZ = s * (0.28 + Math.sin(elapsed * 0.9) * 0.04);
+        const perchedShY = s * (-0.52 + breath * 0.025);
+        const roarShZ = s * 0.68;
+        const roarShY = s * -0.14;
+        const flyShZ = s * (0.18 + wingDown * 0.72);
+        const flyShY = s * (-0.18 - upFold * 0.22);
+
+        w.shoulder.rotation.z = lerp(lerp(perchedShZ, roarShZ, blend.roar), flyShZ, blend.flight);
+        w.shoulder.rotation.y = lerp(lerp(perchedShY, roarShY, blend.roar), flyShY, blend.flight);
+        w.shoulder.rotation.x = lerp(0.18, -0.22, blend.roar) + (blend.flight * wingDown * 0.16);
+
+        const elbowFold = lerp(lerp(0.65, 0.14, blend.roar), 0.12 + upFold * 0.58, blend.flight);
+        w.elbow.rotation.y = s * -elbowFold;
+        w.elbow.rotation.z = s * lerp(-0.18, 0.08, blend.roar + blend.flight);
+
+        const wristCurl = lerp(lerp(0.45, 0.05, blend.roar), -0.08 + upFold * 0.75, blend.flight);
+        w.wrist.rotation.y = s * -wristCurl;
+        w.wrist.rotation.x = blend.flight * (0.22 * upFold);
+      }
+
+      // Sweeping 12-segment whip tail coil + travelling serpentine wave
+      for (let i = 0; i < tailBones.length; i++) {
+        const t = i / (tailBones.length - 1);
+        const coil = lerp(0.12, 0.24, t) * (1 - blend.flight * 0.85);
+        const wave = Math.sin(elapsed * 1.35 - i * 0.48) * lerp(0.03, 0.12, t);
+        tailBones[i].rotation.y = coil + wave;
+        tailBones[i].rotation.x = lerp(-0.26, 0.12, t) * (1 - blend.flight) + Math.cos(elapsed * 1.1 - i * 0.4) * 0.04;
+      }
+
+      // Quadruped Limbs: Exact IK Claw Anchoring on stone ledges while perched, tucked back in Flight!
+      dragonRoot.updateMatrixWorld(true);
+      for (const limb of limbs) {
+        if (blend.flight < 0.6) {
+          solveLimbIK(limb, limb.anchor);
+        } else {
+          // Swept majestic flight tuck
+          limb.hip.rotation.set(limb.isFront ? 0.95 : 1.18, 0, limb.side * 0.15);
+          limb.knee.rotation.set(-1.35, 0, 0);
+          limb.ankle.rotation.set(0.6, 0, 0);
+        }
+      }
+
+      // Render crackling jagged voxel Storm-Lance beam while firing!
+      clearBoltGroup(beamBoltGroup);
+      if (beamFiring) {
+        const mouthPos = _vD.set(0, -0.4, 5.2);
+        headGroup.localToWorld(mouthPos);
+        buildVoxelLightningArc(beamBoltGroup, mouthPos, beamTarget, 0.85, 2.2, 2, boltMat);
+        buildVoxelLightningArc(beamBoltGroup, mouthPos, beamTarget, 0.38, 3.8, 1, boltSecondaryMat);
+        // Secondary chain-lightning arcs dancing across wet stone around impact!
+        for (let i = 0; i < 3; i++) {
+          const arcEnd = beamTarget.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, lerp(-3, 5, Math.random()), (Math.random() - 0.5) * 14));
+          buildVoxelLightningArc(beamBoltGroup, beamTarget, arcEnd, 0.28, 1.8, 0, boltSecondaryMat);
+        }
+        beamImpactLight.position.copy(beamTarget).add(new THREE.Vector3(0, 2, 0));
+        beamImpactLight.intensity = 160 + Math.random() * 90;
+        if (Math.random() < dt * 16) audio.playDebrisClatter();
+      } else {
+        beamImpactLight.intensity = lerp(beamImpactLight.intensity, 0, 1 - Math.exp(-12 * dt));
+      }
+    }
+
+    function updateEnvironment(dt) {
+      sharedUniforms.uTime.value = elapsed;
+
+      // Smooth atmosphere scrubber interpolation
+      currentAtmoVal = lerp(currentAtmoVal, targetAtmoVal, 1 - Math.exp(-4.5 * dt));
+      if (Math.abs(currentAtmoVal - targetAtmoVal) > 0.0005) applyAtmosphere(currentAtmoVal);
+
+      // Periodic real Cloud-to-Spire backlit lightning bolts!
+      nextLightningTimer -= dt;
+      if (nextLightningTimer <= 0) {
+        nextLightningTimer = lerp(4.2, 9.8, Math.random());
+        lightningFlash = 1.0;
+        clearBoltGroup(boltGroup);
+        const start = new THREE.Vector3(lerp(-58, 58, Math.random()), 78, lerp(-42, -72, Math.random()));
+        const end = new THREE.Vector3(lerp(-28, 28, Math.random()), lerp(-6, 14, Math.random()), lerp(-26, -52, Math.random()));
+        buildVoxelLightningArc(boltGroup, start, end, 0.72, 6.2, 2, boltMat);
+        audio.playThunder(lerp(0.42, 1.35, Math.random()));
+      }
+      if (lightningFlash > 0) {
+        lightningFlash = Math.max(0, lightningFlash - dt * 3.1);
+        const flick = lightningFlash > 0.5 ? (0.85 + Math.random() * 0.35) : lightningFlash * 1.1;
+        sharedUniforms.uLightningFlash.value = flick;
+        skyUniforms.uFlash.value = flick;
+        rimLight.intensity = (rimLight.userData.baseIntensity || 1.65) + flick * 4.8;
+        boltGroup.visible = lightningFlash > 0.38;
+      } else {
+        sharedUniforms.uLightningFlash.value = 0;
+        skyUniforms.uFlash.value = 0;
+        rimLight.intensity = rimLight.userData.baseIntensity || 1.65;
+        boltGroup.visible = false;
+      }
+
+      // Brazier fire flicker & rising voxel ember sparks
+      for (const b of brazierLights) {
+        b.light.intensity = b.baseIntensity * (0.82 + Math.sin(elapsed * 9.5 + b.phase) * 0.16 + Math.sin(elapsed * 21.0 + b.phase) * 0.08);
+      }
+      if (Math.random() < dt * 12) {
+        const bp = BRAZIER_POSITIONS[Math.floor(Math.random() * BRAZIER_POSITIONS.length)];
+        spawnFxCube(bp.x + (Math.random() - 0.5) * 0.6, bp.y, bp.z + (Math.random() - 0.5) * 0.6, 2.5 + Math.random() * 3, 4.5 + Math.random() * 4, (Math.random() - 0.5) * 2.5, Math.random() > 0.4 ? 0xffae34 : 0xff6b1a, 0.28, 1.4, -0.1, 0);
+      }
+      // Waterfall blocky mist billowing at cliff base
+      if (Math.random() < dt * 10) {
+        spawnFxCube(14.5 + (Math.random() - 0.5) * 2.4, -14 + Math.random() * 6, 7.5 + Math.random() * 2, (Math.random() - 0.5) * 4, 2 + Math.random() * 3, 2 + Math.random() * 3, 0xd8edf7, 1.15, 2.1, 0.9, -0.4);
+      }
+
+      // Advance radial wind impulses (wingbeats + roar shockwave)
+      let globalGust = 0;
+      for (let i = windImpulses.length - 1; i >= 0; i--) {
+        const imp = windImpulses[i];
+        imp.age += dt;
+        globalGust = Math.max(globalGust, (1 - imp.age / imp.maxAge) * 0.8);
+        if (imp.age >= imp.maxAge) windImpulses.splice(i, 1);
+      }
+      if (audio.windFilter && audio.ctx) {
+        audio.windFilter.frequency.setTargetAtTime(340 + globalGust * 620, audio.ctx.currentTime, 0.15);
+      }
+
+      // Update Voxel Cloud Decks (drifting + pushed radially outward by wingbeats & roar!)
+      for (let i = 0; i < CLOUD_COUNT; i++) {
+        const c = clouds[i];
+        let x = c.bx + Math.sin(elapsed * 0.04 * c.driftSpeed + i) * 6.5 + c.ox;
+        let y = c.by + c.oy;
+        let z = c.bz + Math.cos(elapsed * 0.035 * c.driftSpeed + i) * 5.0 + c.oz;
+
+        for (const imp of windImpulses) {
+          const dx = x - imp.origin.x, dy = y - imp.origin.y, dz = z - imp.origin.z;
+          const dist = Math.hypot(dx, dy, dz) + 0.01;
+          if (dist < imp.radius) {
+            const f = (1 - dist / imp.radius) * imp.strength * (1 - imp.age / imp.maxAge) * dt;
+            c.vx += (dx / dist) * f * 1.4;
+            c.vy += (dy / dist) * f * 0.35;
+            c.vz += (dz / dist) * f * 1.4;
+          }
+        }
+        c.vx *= 0.94; c.vy *= 0.94; c.vz *= 0.94;
+        c.ox += c.vx * dt; c.oy += c.vy * dt; c.oz += c.vz * dt;
+        c.ox *= 0.985; c.oy *= 0.985; c.oz *= 0.985;
+
+        _dummy.position.set(x, y, z);
+        _dummy.rotation.set(0, 0, 0);
+        _dummy.scale.set(c.sx, c.sy, c.sz);
+        _dummy.updateMatrix();
+        cloudMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      cloudMesh.instanceMatrix.needsUpdate = true;
+
+      // Update Miniature Cliff Pines (bending violently away from wing downwash & roar!)
+      for (const p of pineGroups) {
+        let tx = 0, tz = 0;
+        for (const imp of windImpulses) {
+          const dx = p.position.x - imp.origin.x, dz = p.position.z - imp.origin.z;
+          const dist = Math.hypot(dx, dz) + 0.1;
+          if (dist < imp.radius) {
+            const f = (1 - dist / imp.radius) * (1 - imp.age / imp.maxAge) * 0.65;
+            tz -= (dx / dist) * f;
+            tx += (dz / dist) * f;
+          }
+        }
+        const gust = Math.sin(elapsed * 2.6 + p.userData.phase) * (0.08 + globalGust * 0.16);
+        p.userData.bendX = lerp(p.userData.bendX, tx + gust, 1 - Math.exp(-7 * dt));
+        p.userData.bendZ = lerp(p.userData.bendZ, tz + gust * 0.8, 1 - Math.exp(-7 * dt));
+        p.rotation.x = p.userData.baseLeanX + p.userData.bendX;
+        p.rotation.z = p.userData.baseLeanZ + p.userData.bendZ;
+      }
+
+      // Update Tattered Banners snapping in storm wind
+      for (const b of bannerStrips) {
+        for (let i = 0; i < b.segs.length; i++) {
+          const u = (i + 1) / b.segs.length;
+          const wave = Math.sin(elapsed * (9.5 + globalGust * 10) - i * 0.9) * u * (0.35 + globalGust * 0.45);
+          b.segs[i].position.set(
+            b.anchor.x + i * 0.56 * b.anchor.scale * b.anchor.dir,
+            b.anchor.y - u * 0.35 + wave * 0.2,
+            b.anchor.z + wave
+          );
+          b.segs[i].rotation.y = wave * 0.55;
+        }
+      }
+
+      // Update Circling Voxel Birds
+      for (let i = 0; i < BIRD_COUNT; i++) {
+        const bd = birds[i];
+        bd.angle += bd.speed * dt;
+        const bx = Math.cos(bd.angle) * bd.radius;
+        const bz = Math.sin(bd.angle) * bd.radius;
+        const flap = Math.sin(elapsed * 8.5 + bd.flapPhase) * 0.48;
+        for (let w = 0; w < 2; w++) {
+          const ws = w === 0 ? -1 : 1;
+          _dummy.position.set(bx, bd.y + Math.sin(bd.angle * 2) * 1.4, bz);
+          _dummy.rotation.set(0, -bd.angle + Math.PI * 0.5, ws * flap);
+          _dummy.scale.set(0.55, 0.14, 0.22);
+          _dummy.translateX(ws * 0.26);
+          _dummy.updateMatrix();
+          birdMesh.setMatrixAt(i * 2 + w, _dummy.matrix);
+        }
+      }
+      birdMesh.instanceMatrix.needsUpdate = true;
+
+      // Update Slanted Voxel Rain (angled diagonally by wind + downwash gusts!)
+      const slantX = 0.22 + globalGust * 0.34;
+      for (let i = 0; i < RAIN_COUNT; i++) {
+        const r = rainDrops[i];
+        r.y -= r.speed * dt;
+        r.x += r.speed * slantX * dt;
+        if (r.y < -24) { r.y = 60; r.x = (hash3(i, Math.floor(elapsed), 3) - 0.5) * 110; }
+        _dummy.position.set(r.x, r.y, r.z);
+        _dummy.rotation.set(0, 0, slantX);
+        _dummy.scale.set(0.08, r.len, 0.08);
+        _dummy.updateMatrix();
+        rainMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      rainMesh.instanceMatrix.needsUpdate = true;
+
+      // Update Shockwave Ring of Voxel Mist
+      if (shockwave.active) {
+        shockwave.age += dt;
+        const p = shockwave.age / shockwave.maxAge;
+        if (p >= 1) {
+          shockwave.active = false;
+          ringMat.opacity = 0;
+        } else {
+          shockwave.radius = lerp(2.0, 56.0, 1 - Math.pow(1 - p, 2.5));
+          ringMat.opacity = (1 - p) * 0.62;
+          for (let i = 0; i < RING_CUBES; i++) {
+            const ang = (i / RING_CUBES) * Math.PI * 2;
+            _dummy.position.set(
+              shockwave.origin.x + Math.cos(ang) * shockwave.radius,
+              shockwave.origin.y + Math.sin(ang * 3 + elapsed) * 1.2,
+              shockwave.origin.z + Math.sin(ang) * shockwave.radius
+            );
+            _dummy.rotation.set(0, -ang, 0);
+            const sz = lerp(1.5, 4.2, p);
+            _dummy.scale.set(sz * 0.7, sz * 0.45, sz * 1.2);
+            _dummy.updateMatrix();
+            ringMesh.setMatrixAt(i, _dummy.matrix);
+          }
+          ringMesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+
+      // Update Bouncing Voxel Debris Bricks against live destructible grid!
+      let debChanged = false;
+      for (let i = 0; i < DEBRIS_MAX; i++) {
+        const d = debris[i];
+        if (!d.active) continue;
+        debChanged = true;
+        d.life -= dt;
+        if (d.life <= 0 || d.y < -45) {
+          d.active = false;
+          _dummy.position.set(0, -999, 0);
+          _dummy.scale.setScalar(0.001);
+          _dummy.updateMatrix();
+          debrisMesh.setMatrixAt(i, _dummy.matrix);
+          continue;
+        }
+        d.vy -= 36 * dt;
+        const nx = d.x + d.vx * dt;
+        const ny = d.y + d.vy * dt;
+        const nz = d.z + d.vz * dt;
+        if (getWorldVoxel(nx, ny - d.size * 0.5, nz) !== 0 && d.vy < 0) {
+          d.vy = -d.vy * 0.38;
+          d.vx *= 0.65;
+          d.vz *= 0.65;
+          d.vr *= 0.6;
+          if (d.bounces < 2 && Math.abs(d.vy) > 3) audio.playDebrisClatter();
+          d.bounces++;
+        } else {
+          d.x = nx; d.y = ny; d.z = nz;
+        }
+        d.rx += d.vr * dt; d.ry += d.vr * 0.7 * dt;
+        _dummy.position.set(d.x, d.y, d.z);
+        _dummy.rotation.set(d.rx, d.ry, d.rz);
+        _dummy.scale.setScalar(d.size * clamp(d.life * 0.8, 0.2, 1));
+        _dummy.updateMatrix();
+        debrisMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      if (debChanged) debrisMesh.instanceMatrix.needsUpdate = true;
+
+      // Update FX Cubes (embers, steam, waterfall mist, sparks)
+      for (let i = 0; i < FX_MAX; i++) {
+        const p = fxParts[i];
+        if (!p.active) continue;
+        p.life -= dt;
+        if (p.life <= 0) {
+          p.active = false;
+          _dummy.position.set(0, -999, 0);
+          _dummy.scale.setScalar(0.001);
+          _dummy.updateMatrix();
+          fxMesh.setMatrixAt(i, _dummy.matrix);
+          continue;
+        }
+        p.vy += p.gravity * dt;
+        p.vx += globalGust * 6 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        const lifeT = p.life / p.maxLife;
+        _dummy.position.set(p.x, p.y, p.z);
+        _dummy.rotation.set(elapsed, elapsed * 0.6, 0);
+        _dummy.scale.setScalar(Math.max(0.05, p.size + (1 - lifeT) * p.grow) * Math.min(1, lifeT * 2.5));
+        _dummy.updateMatrix();
+        fxMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      fxMesh.instanceMatrix.needsUpdate = true;
+
+      // Cool down incandescent -> violet -> dark glossy fulgurite crater rims (throttled ~10Hz)
+      if (fulguriteHeat.size > 0 && elapsed - lastHeatUpdate > 0.14) {
+        lastHeatUpdate = elapsed;
+        const dirty = new Set();
+        let anyHot = false;
+        for (const [vk, entry] of fulguriteHeat.entries()) {
+          if (entry.heat > 0) {
+            entry.heat = Math.max(0, entry.heat - 0.032);
+            anyHot = true;
+            for (const k of markChunkAreaDirty(entry.x, entry.y, entry.z)) dirty.add(k);
+          }
+        }
+        if (anyHot) {
+          for (const k of dirty) {
+            const [ccx, ccy, ccz] = k.split(',').map(Number);
+            rebuildChunkMesh(ccx, ccy, ccz);
+          }
+        }
+      }
+    }
+
+    // Smooth camera preset transitions & impact trauma shake
+    function updateCamera(dt) {
+      if (camTransitionActive) {
+        const k = 1 - Math.exp(-3.8 * dt);
+        camera.position.lerp(camGoalPos, k);
+        controls.target.lerp(camGoalTarget, k);
+        if (camera.position.distanceTo(camGoalPos) < 0.08 && controls.target.distanceTo(camGoalTarget) < 0.08) {
+          camTransitionActive = false;
+        }
+      }
+      controls.update();
+      if (cameraTrauma > 0) {
+        const shake = cameraTrauma * cameraTrauma * 0.65;
+        camera.position.x += (Math.random() - 0.5) * shake;
+        camera.position.y += (Math.random() - 0.5) * shake;
+        cameraTrauma = Math.max(0, cameraTrauma - dt * 1.45);
+      }
+    }
+
+    // Software-WebGL safe pacing helper
+    function afterDraw(cb) {
+      const gl = renderer.getContext();
+      if (gl && gl.fenceSync) {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (state === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 6);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 6);
+      } else {
+        frameId = window.setTimeout(cb, 90);
+      }
+    }
+
+    function tick() {
+      const now = performance.now();
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      elapsed += dt;
+
+      updateDragon(dt);
+      updateEnvironment(dt);
+      updateCamera(dt);
+      renderer.render(scene, camera);
+
+      if (isSoftwareGl) afterDraw(tick);
+      else frameId = requestAnimationFrame(tick);
+    }
+
+    // =========================================================================
+    // 13. GALLERY UI WIRING & HOTKEYS (95%+ UNOBSTRUCTED VIEWPORT)
+    // =========================================================================
+    const cornerDock = document.getElementById('cornerDock');
+    const controlsToggle = document.getElementById('controlsToggle');
+    const muteBtn = document.getElementById('muteBtn');
+    const muteIcon = document.getElementById('muteIcon');
+    const atmoSlider = document.getElementById('atmoSlider');
+    const atmoLabel = document.getElementById('atmoLabel');
+    const rebuildBtn = document.getElementById('rebuildBtn');
+
+    function updateRebuildButton() {
+      rebuildBtn.classList.toggle('visible', craterCount > 0);
+    }
+
+    function setMuteUI(m) {
+      muteBtn.setAttribute('aria-label', m ? 'Unmute audio' : 'Mute audio');
+      muteBtn.classList.toggle('is-active', !m);
+      muteIcon.innerHTML = m
+        ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>'
+        : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>';
+    }
+
+    controlsToggle.addEventListener('click', () => {
+      const open = cornerDock.classList.toggle('open');
+      controlsToggle.setAttribute('aria-expanded', String(open));
+    });
+
+    muteBtn.addEventListener('click', () => {
+      audio.unlock();
+      audio.setMuted(!audio.muted);
+      setMuteUI(audio.muted);
+    });
+
+    document.querySelectorAll('[data-state-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => setDragonState(btn.dataset.stateBtn));
+    });
+
+    atmoSlider.addEventListener('input', (e) => {
+      targetAtmoVal = Number(e.target.value) / 100;
+      const name = targetAtmoVal < 0.22 ? 'Golden Break'
+        : targetAtmoVal < 0.56 ? 'Tempest Twilight'
+        : targetAtmoVal < 0.86 ? 'Midnight Storm'
+        : 'Storm Eclipse';
+      atmoLabel.textContent = name;
+    });
+
+    document.getElementById('camCycleBtn').addEventListener('click', cycleCameraPreset);
+    rebuildBtn.addEventListener('click', rebuildSpire);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const k = e.key.toLowerCase();
+      if (k === '1') setDragonState('sentinel');
+      else if (k === '2') setDragonState('roar');
+      else if (k === '3') setDragonState('beam');
+      else if (k === '4') setDragonState('flight');
+      else if (k === 'r') rebuildSpire();
+      else if (k === 'm') { audio.unlock(); audio.setMuted(!audio.muted); setMuteUI(audio.muted); }
+      else if (k === 'h') document.body.classList.toggle('ui-hidden');
+      else if (k === 'c') cycleCameraPreset();
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    if (!isSoftwareGl) renderer.compile(scene, camera);
+    tick();
+  </script>
+</body>
+</html>
